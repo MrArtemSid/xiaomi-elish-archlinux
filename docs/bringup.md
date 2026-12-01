@@ -36,6 +36,21 @@ wpctl status
 journalctl -k -b -g 'cs35l41|Algorithm coefficient version|Tertiary TDM' --no-pager
 ```
 
+### Amps silent after a reboot
+
+A cold boot still leaves all eight amplifiers latched: the card powers them up before they have ever entered hibernate, `cs35l41_global_enable()` times out waiting for `PUP_DONE` during that first enable, and every later playback keeps failing. ALSA routing, UCM, PipeWire and the pinned firmware are correct at that point — the boot log holds 24 `Enable(1) failed: -110` lines and there is no sound. Userspace cannot talk the amps out of it: cycling the card profile (`pactl set-card-profile … off` → `HiFi`), `pactl suspend-sink`, and unbinding/rebinding the eight `cs35l41` I²C devices all return to the same failing state.
+
+What recovers them is one real codec power cycle with the card released: the amps go through runtime suspend, the next power-up re-runs the DSP firmware, and `PUP_DONE` is finally raised. `scripts/amp-powercycle.sh` automates exactly that — it stops the per-user PipeWire/WirePlumber services, drops `autosuspend_delay_ms` to 0 so the amps actually hibernate, restarts the stack, and verifies the result with an inaudible all-zero playback, retrying up to four times. Anything holding the sink (a monitor stream from an open GNOME Sound panel, a browser PCM) keeps the codec awake and blocks the cycle, which is why the stop/start step is not optional.
+
+```sh
+install -Dm755 scripts/amp-powercycle.sh /usr/local/sbin/elish-amp-powercycle
+install -Dm644 config/elish-amp-powercycle.service /etc/systemd/system/elish-amp-powercycle.service
+systemctl daemon-reload
+systemctl enable --now elish-amp-powercycle
+```
+
+The unit runs 20 s after `gdm`, so a boot still logs its 24 timeouts and then reports `amplifier enable OK on attempt 2`; judge the fix by that line plus audible playback, not by the absence of boot-time timeouts. Rerun it in a live session with `systemctl restart elish-amp-powercycle`. If it reports `giving up after 4 attempts`, close whatever holds the sink and run it again. With no logged-in desktop session the script changes nothing and must be rerun after login.
+
 ## Recovery / desktop
 
 On the test tablet, slot `a` enters existing Lineage recovery (`fastboot set_active a` followed by `fastboot reboot recovery`); slot `b` boots Mu-Silicium. Verify actual slots before using these commands elsewhere. Confirm root and resolve block devices by name in recovery; never assume partition numbers. If an old recovery refuses ext4 read-write with `orphan_present` or `needs_recovery`, use modern native ARM64 e2fsprogs to replay and verify the journal while it is unmounted; do not strip ext4 features from a live filesystem. For offline desktop setup bind `/dev`, mount `/proc`, set a valid clock in recovery, initialize the Arch Linux ARM keyring and stage signed packages with a coherent repository DB. Keep `/boot` unmounted and skip replacing the known-good kernel. Cleanly unmount before reboot.
