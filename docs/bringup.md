@@ -51,6 +51,23 @@ systemctl enable --now elish-amp-powercycle
 
 The unit runs 20 s after `gdm`, so a boot still logs its 24 timeouts and then reports `amplifier enable OK on attempt 2`; judge the fix by that line plus audible playback, not by the absence of boot-time timeouts. Rerun it in a live session with `systemctl restart elish-amp-powercycle`. If it reports `giving up after 4 attempts`, close whatever holds the sink and run it again. With no logged-in desktop session the script changes nothing and must be rerun after login.
 
+## Sensors
+
+`iio-sensor-proxy` holds one CPU core at ~99% from boot while serving nothing: `net.hadess.SensorProxy` reports `HasAccelerometer: false`, `HasAmbientLight: false` and `HasProximity: false`, and the only IIO devices are PMIC ADCs. The accelerometer and light sensor sit behind SLPI, which crash-loops (`PDM: service 'sensor_process' crash ... dog_virtual_user`, `remoteproc0: crash detected in slpi`, 32 times in 20 minutes on the test unit), so the daemon endlessly reconnects to the fastrpc devices that pull it in (`WantedBy=sys-devices-virtual-misc-fastrpc-*.device`).
+
+Auto-rotate and auto-brightness are already dead in that state, so masking the unit costs nothing:
+
+```sh
+sudo systemctl mask --now iio-sensor-proxy
+```
+
+The unit is `static`, so `disable` does nothing. The stop may hang past its timeout — the daemon ignores SIGTERM while blocked in a fastrpc call — and ends in state `failed` with the process gone, which is the expected result. Revert with `sudo systemctl unmask --now iio-sensor-proxy` once SLPI and the sensors work again. Diagnose with:
+
+```sh
+gdbus call --system --dest net.hadess.SensorProxy --object-path /net/hadess/SensorProxy --method org.freedesktop.DBus.Properties.GetAll net.hadess.SensorProxy
+journalctl -b -g 'crash detected in slpi|sensor_process' --no-pager | tail
+```
+
 ## Recovery / desktop
 
 On the test tablet, slot `a` enters existing Lineage recovery (`fastboot set_active a` followed by `fastboot reboot recovery`); slot `b` boots Mu-Silicium. Verify actual slots before using these commands elsewhere. Confirm root and resolve block devices by name in recovery; never assume partition numbers. If an old recovery refuses ext4 read-write with `orphan_present` or `needs_recovery`, use modern native ARM64 e2fsprogs to replay and verify the journal while it is unmounted; do not strip ext4 features from a live filesystem. For offline desktop setup bind `/dev`, mount `/proc`, set a valid clock in recovery, initialize the Arch Linux ARM keyring and stage signed packages with a coherent repository DB. Keep `/boot` unmounted and skip replacing the known-good kernel. Cleanly unmount before reboot.
