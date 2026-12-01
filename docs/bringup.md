@@ -12,6 +12,21 @@ nmcli device wifi list --rescan yes ifname wlp1s0
 
 Run from the tablet terminal or independent transport: restarting NetworkManager drops SSH. If scanning returns but cold-boot activation still fails, compare the pinned upstream `wlp-mac.service`, `elish-wlan-mac` and `elish-mac-address`: initialize a per-device local MAC *before* NetworkManager manages the device. Never bake in a MAC from another tablet. `scripts/wifi-fix.sh` only applies the profile MAC, leaving scanning unchanged by default. Verify a fresh boot without suspending; read `journalctl -b -u NetworkManager -o short-monotonic`.
 
+After restoring scan randomization and keeping the profile MAC, the test tablet connected to Wi-Fi during boot without a suspend/resume cycle.
+
+## USB NCM (SSH without Wi-Fi)
+
+Install from an administrative shell on the tablet (or into the mounted Arch root via recovery):
+
+```sh
+install -Dm755 scripts/elish-usb-ncm /usr/local/sbin/elish-usb-ncm
+install -Dm644 config/elish-usb-ncm.service /etc/systemd/system/elish-usb-ncm.service
+install -Dm644 config/61-elish-usb-ncm.conf /etc/NetworkManager/conf.d/61-elish-usb-ncm.conf
+systemctl enable elish-usb-ncm.service sshd.service
+```
+
+In recovery, prefix the paths with the mounted root and use its `multi-user.target.wants` symlinks. Boot Magma 7.2.0. On the host, identify the new `cdc_ncm` interface with `lsusb -t` and `ip -br link`; set `10.11.12.1/24` on that interface, no gateway. Connect to `alarm@10.11.12.2`; verify the SSH host key against the tablet's known key before trusting the new address. The service and SSH connection over USB were verified on hardware.
+
 ## Audio
 
 ADSP is running, the `sm8250` ALSA card exists, UCM creates a HiFi Speaker sink, and playback reaches ALSA. None proves audible output. The eight CS35L41 amplifiers logged `Enable(1) failed: -110`. The per-channel `elish` coefficients `29.53.0` were read by the driver, while the generic Cirrus `.wmfw` expected `29.78.0`. A pinned device WMFW override was installed but audible sound was still absent after reboot. Capture a fresh kernel log after playback; confirm the actual loaded firmware and coefficient version before making further changes. Do not bypass speaker protection or increase gain to compensate.

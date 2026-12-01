@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+G=/sys/kernel/config/usb_gadget/elish-ncm
+case ${1:-start} in
+stop)
+  if [[ -d $G ]]; then
+    printf '\n' > "$G/UDC"
+    rm -f "$G/configs/c.1/ncm.usb0"
+    rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/functions/ncm.usb0" "$G/strings/0x409" "$G"
+  fi
+  exit 0;;
+start) ;;
+*) exit 2;;
+esac
+modprobe libcomposite
+modprobe usb_f_ncm
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
+shopt -s nullglob
+udcs=(/sys/class/udc/*)
+if (( ${#udcs[@]} == 0 )); then
+  roles=(/sys/class/usb_role/*/role)
+  if (( ${#roles[@]} == 1 )) && [[ $(<"${roles[0]}") == none ]]; then
+    printf 'device\n' > "${roles[0]}" || :
+  fi
+fi
+for ((i=0;i<30;i++)); do
+  udcs=(/sys/class/udc/*)
+  (( ${#udcs[@]} == 1 )) && break
+  sleep 1
+done
+(( ${#udcs[@]} == 1 )) || { echo 'Expected exactly one UDC' >&2; exit 1; }
+for x in /sys/kernel/config/usb_gadget/*/UDC; do
+  [[ $x == "$G/UDC" || $(<"$x") != "${udcs[0]##*/}" ]] || { echo "UDC already owned by $x" >&2; exit 1; }
+done
+mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/ncm.usb0"
+printf '0x1d6b\n' > "$G/idVendor"
+printf '0x0104\n' > "$G/idProduct"
+printf 'Xiaomi Elish\n' > "$G/strings/0x409/manufacturer"
+printf 'Elish USB NCM\n' > "$G/strings/0x409/product"
+printf 'NCM\n' > "$G/configs/c.1/strings/0x409/configuration"
+if [[ ! -L $G/configs/c.1/ncm.usb0 ]]; then ln -s "$G/functions/ncm.usb0" "$G/configs/c.1/ncm.usb0"; fi
+[[ -n $(<"$G/UDC") ]] || printf '%s\n' "${udcs[0]##*/}" > "$G/UDC"
+iface=$(<"$G/functions/ncm.usb0/ifname")
+ip link set dev "$iface" up
+ip address replace 10.11.12.2/24 dev "$iface"
+printf 'NCM: %s 10.11.12.2/24\n' "$iface"

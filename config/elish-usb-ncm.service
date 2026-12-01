@@ -1,0 +1,15 @@
+[Unit]
+Description=Elish USB CDC NCM management link
+ConditionKernelVersion=7.2.0
+After=sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/elish-usb-ncm start
+ExecStop=/usr/local/sbin/elish-usb-ncm stop
+TimeoutStartSec=45
+
+[Install]
+WantedBy=multi-user.target
