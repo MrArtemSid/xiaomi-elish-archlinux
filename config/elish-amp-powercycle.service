@@ -1,0 +1,15 @@
+[Unit]
+Description=Bring up the CS35L41 speaker amps once after boot
+After=sound.target systemd-udev-settle.service gdm.service
+Wants=systemd-udev-settle.service
+ConditionPathExists=/sys/bus/i2c/devices/1-0040/power/runtime_status
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sleep 20
+ExecStart=/usr/local/sbin/elish-amp-powercycle
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
