@@ -1,0 +1,10 @@
+/out*/
+__pycache__/
+*.img
+*.bin
+*.wmfw
+*.ext4
+*.simg
+*.tar*
+*.zip
+*.log
