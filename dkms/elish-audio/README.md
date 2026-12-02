@@ -53,7 +53,7 @@ update.
 
 - `sm8250.c` from `gitlab.nura.eco/soc/qualcomm-sm8250/linux`, branch `7.3.0-dev`.
 - `q6asm-dai.c` patch and the amp channel map from
-  `https://github.com/lgs3137/xiaomi-elish-linux`, `kernel/patches/0001` and
-  `0002`.
+  [`lgs3137/xiaomi-elish-linux`](https://github.com/lgs3137/xiaomi-elish-linux/tree/main),
+  `kernel/patches/0001` and `0002`.
 - Stock slot mapping cross-checked against LineageOS
   `android_device_xiaomi_elish`, `audio/mixer_paths.xml`, path `speaker1`.

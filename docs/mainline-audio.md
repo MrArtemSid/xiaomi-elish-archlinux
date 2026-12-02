@@ -113,3 +113,14 @@ scale, and prefer silence or a low-amplitude probe for verification.
   `PCM Source = DSP` is kept only because it matches the vendor routing.
 - `msm.ko` (display) is unaffected by all of the above and remains a manual
   override that must be rebuilt after each kernel update.
+
+## Sources
+
+- [`lgs3137/xiaomi-elish-linux`](https://github.com/lgs3137/xiaomi-elish-linux/tree/main) —
+  the source of the `sm8250` TDM patches and of the S16 / channel-map fixes used
+  here (`kernel/patches/0001`-`0003`), plus the UCM parameters this routing was
+  compared against.
+- [`gitlab.nura.eco/soc/qualcomm-sm8250/linux`](https://gitlab.nura.eco/soc/qualcomm-sm8250/linux),
+  branch `7.3.0-dev` — the `sm8250.c` with TDM support.
+- [`web1n/android_device_xiaomi_elish`](https://github.com/web1n/android_device_xiaomi_elish/tree/lineage-23.2/audio) —
+  stock `mixer_paths.xml`, the per-corner amplifier slot map.
