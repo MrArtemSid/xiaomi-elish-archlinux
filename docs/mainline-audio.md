@@ -100,7 +100,7 @@ attenuation and the ADSP's S16 path colours it - the same conversion weakness th
 
 The fix therefore lives in the stream, not in the amplifier:
 `scripts/volume-cap.sh` (unit `config/elish-volume-cap.service`) watches
-`pactl subscribe` and clamps the sink to 88%, the highest value the owner
+`pactl subscribe` and clamps the sink to 82%, the highest value the owner
 confirmed clean. `Digital PCM Volume = 776` stays as a further -5 dB so there is
 headroom for content that is recorded hot.
 

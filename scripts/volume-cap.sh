@@ -6,7 +6,7 @@
 # threshold tracks the UI percentage, not the output level. A cap here is the
 # only place that helps.
 SINK=alsa_output.platform-sound.HiFi__Speaker__sink
-MAX=${MAX:-88}
+MAX=${MAX:-82}
 
 cur_vol() {
 	pactl get-sink-volume "$SINK" 2>/dev/null |
