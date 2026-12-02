@@ -35,7 +35,7 @@ for a in $AMPS; do
 	run "$a ASP TX1 Source" DSPTX1
 	run "$a DSP RX1 Source" ASPRX1
 	run "$a DSP RX2 Source" Zero
-	run "$a Digital PCM Volume" 776
+	run "$a Digital PCM Volume" 817
 	run "$a Analog PCM Volume" 18
 	run "$a PCM Soft Ramp" 15ms
 	run "$a DRE Switch" 0

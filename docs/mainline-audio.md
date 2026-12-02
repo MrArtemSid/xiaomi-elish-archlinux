@@ -100,9 +100,11 @@ attenuation and the ADSP's S16 path colours it - the same conversion weakness th
 
 The fix therefore lives in the stream, not in the amplifier:
 `scripts/volume-cap.sh` (unit `config/elish-volume-cap.service`) watches
-`pactl subscribe` and clamps the sink to 82%, the highest value the owner
-confirmed clean. `Digital PCM Volume = 776` stays as a further -5 dB so there is
-headroom for content that is recorded hot.
+`pactl subscribe` and clamps the sink to 82% (-5.17 dB), the highest value the
+owner confirmed clean. The amplifier stays at the driver default
+(`Digital PCM Volume = 817`, `Analog PCM Volume = 18`): cutting gain there only
+makes the tablet quieter without moving the threshold, so the whole margin lives
+in the cap.
 
 A cap is a wall, not a ramp: pushing the slider past it snaps back immediately,
 which is audible as steps while audio plays. That is expected - do not "fix" it
