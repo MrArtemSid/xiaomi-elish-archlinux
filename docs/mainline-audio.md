@@ -1,0 +1,115 @@
+# Audio on the Arch 7.3.7 kernel
+
+The tablet normally runs Magma 7.2.0, where the vendor audio stack works. Arch's
+`linux-aarch64` (7.3.7 at the time of writing) boots the same hardware, but its
+`sm8250` machine driver never starts the TERTIARY_TDM port, so nothing reaches the
+amplifiers. This document records what was wrong and what makes 7.3.7 audibly
+play through all eight CS35L41s.
+
+## Symptom
+
+`journalctl -k -b | grep -c 'AFE enable for port'` returned 270 per boot, and every
+playback attempt logged:
+
+```
+qcom-q6afe aprsvc:service:4:4: AFE enable for port 0x9020 failed -22
+q6afe-dai ...: fail to start AFE port 38
+ASoC error (-22) at snd_soc_dai_prepare() on TERTIARY_TDM_RX_0
+```
+
+The card, the eight amplifiers, the DSP firmware and the UCM tree were all fine:
+`hw_params` failed only at port start, and the ALSA mixer showed the amps powered
+and routed as UCM requested.
+
+## Root cause
+
+In mainline only `sound/soc/qcom/sc8280xp.c` calls
+`qcom_snd_apply_dai_tdm_slots()`; `sm8250.c` does not, and it also never calls
+`snd_soc_dai_set_tdm_slot()`. The `q6afe` TDM port therefore keeps
+`nslots_per_frame = 0` and `slot_width = 0`, and the ADSP rejects the port with
+`EINVAL`.
+
+Adding `dai-tdm-slot-num = <8>; dai-tdm-slot-width = <32>;` to the dai-link `cpu`
+node is necessary — the parser only reads the slot geometry from the device tree —
+but not sufficient, because nothing applies it. The fork used by postmarketOS
+carries the whole machine-driver side, which is why TDM works there and not on a
+stock Arch kernel.
+
+## Fix
+
+`dkms/elish-audio` ships the two modules Arch's kernel lacks: the fork's
+`sm8250.c` (TDM support plus the per-corner amplifier slot map) and a `q6asm-dai`
+restricted to `S16_LE`. See [its README](../dkms/elish-audio/README.md) for the
+sources, the patches and the install steps. After installing and rebooting:
+
+```sh
+journalctl -k -b | grep -c 'AFE enable for port'    # 0
+cat /proc/asound/cards                              # 0 [Pro]: sm8250 - Xiaomi Mi Pad 5 Pro
+```
+
+## Routing: UCM is not enough
+
+`alsaucm -c hw:0 set _verb HiFi set _enadev Speaker` returns 0 while the mixer
+stays untouched: once the verb is current, ALSA skips its `EnableSequence`, so
+`PCM Source` stays `ASP`, `ASP TX1 Source` and `DSP RX1 Source` stay `Zero`, and
+the amps never see TDM data. What works is writing the controls directly, which
+`scripts/audio-route.sh` does for all eight amplifiers:
+
+```
+PCM Source        DSP
+ASP TX1 Source    DSPTX1
+DSP RX1 Source    ASPRX1
+DSP RX2 Source    Zero
+Digital PCM Volume 800
+Analog PCM Volume  18
+PCM Soft Ramp      15ms
+DRE Switch         Off
++ TERT_TDM_RX_0 Audio Mixer MultiMedia1 = 1
+```
+
+Install it as a oneshot unit (`config/elish-audio-route.service`) and re-apply it
+after every codec power cycle, because the CS35L41 registers reset when the amps
+hibernate — hence the `ExecStartPost` drop-in for `elish-amp-powercycle.service`
+in `config/elish-amp-powercycle.service.d/`.
+
+An `alsaucm`-based unit (`scripts/audio-ucm.sh` and the Magma path) still works
+for the sink itself; it is the amplifier routing that has to be forced.
+
+## Volume ceiling
+
+At 100% sink volume the click the owner hears on the right side is digital
+clipping inside the ADSP, not the amplifiers: lowering `Analog PCM Volume`
+(18 → 12) or `Digital PCM Volume` (817 → 800) changes loudness but leaves the
+clicks, and the values do hold during playback (DAPM does not reset them). What
+removes them is `DRE Switch = Off` plus a longer `PCM Soft Ramp` and keeping the
+stream below full scale. `scripts/volume-cap.sh` (unit:
+`config/elish-volume-cap.service`) keeps the speaker sink at 90% by watching
+`pactl subscribe`; a "default" volume is not a cap, the slider goes back to 100%
+the moment it is dragged.
+
+## Verification without playing loud audio
+
+Reading `hw_params` proves nothing: `channels: 2, format: S16_LE, RUNNING` only
+means the stream reached the DSP. Build the small helpers from `scripts/` on the
+tablet (`gcc *.c -lasound`) and use them:
+
+- `ctl-get hw:0 "TLH "` — read back what is really on the hardware, during a
+  stream, without touching volume;
+- `pcm-probe hw:0,0` — channel/format constraints (this PCM wants 8 channels at
+  the backend and accepts only `S16_LE`);
+- `pcm-tone hw:0,0 <ch> <s> <rate> s16 <amp>` — direct ALSA tone, bypassing
+  PipeWire; stop `pipewire` first (`pkill -x pipewire`), otherwise
+  `hw_params: Cannot allocate memory` just means the PCM is still held.
+
+The device owner is in the room: ask before playing anything at or near full
+scale, and prefer silence or a low-amplitude probe for verification.
+
+## Known limits
+
+- Full-scale stereo playback still clicks in the ADSP on this kernel; the 90% cap
+  exists because of it.
+- The amps' internal `DSP1` firmware does not load on 7.3.7
+  (`Legacy support not available`), so speaker protection and DRE are not usable;
+  `PCM Source = DSP` is kept only because it matches the vendor routing.
+- `msm.ko` (display) is unaffected by all of the above and remains a manual
+  override that must be rebuilt after each kernel update.

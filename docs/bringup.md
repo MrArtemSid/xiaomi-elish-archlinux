@@ -36,6 +36,15 @@ wpctl status
 journalctl -k -b -g 'cs35l41|Algorithm coefficient version|Tertiary TDM' --no-pager
 ```
 
+### Arch's own 7.3.7 kernel
+
+Magma 7.2.0 is not the only option: the stock `linux-aarch64` kernel boots this
+tablet, but its `sm8250` machine driver has no TDM support at all, so the ADSP
+refuses the port (`AFE enable for port 0x9020 failed -22`). The two missing ASoC
+modules ship as a DKMS package, and the amplifier routing has to be forced by
+hand. Symptoms, root cause, volume ceiling and verification helpers:
+[mainline-audio.md](mainline-audio.md).
+
 ### Amps silent after a reboot
 
 A cold boot still leaves all eight amplifiers latched: the card powers them up before they have ever entered hibernate, `cs35l41_global_enable()` times out waiting for `PUP_DONE` during that first enable, and every later playback keeps failing. ALSA routing, UCM, PipeWire and the pinned firmware are correct at that point — the boot log holds 24 `Enable(1) failed: -110` lines and there is no sound. Userspace cannot talk the amps out of it: cycling the card profile (`pactl set-card-profile … off` → `HiFi`), `pactl suspend-sink`, and unbinding/rebinding the eight `cs35l41` I²C devices all return to the same failing state.
