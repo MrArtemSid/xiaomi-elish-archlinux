@@ -1,0 +1,15 @@
+[Unit]
+Description=Route TDM into the CS35L41 amps (UCM EnableSequence does not run)
+After=sound.target systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+ConditionPathExists=/usr/local/bin/elish-ctl-set
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/local/sbin/elish-audio-route
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

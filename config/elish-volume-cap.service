@@ -1,0 +1,13 @@
+[Unit]
+Description=Cap the elish speaker sink volume (the ADSP clips at full scale)
+After=pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/elish-volume-cap
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
