@@ -1,5 +1,5 @@
 [Unit]
-Description=Cap the elish speaker sink volume (the ADSP clips at full scale)
+Description=Cap the elish speaker sink volume (100% distorts in the ADSP)
 After=pipewire-pulse.service wireplumber.service
 Wants=pipewire-pulse.service
 

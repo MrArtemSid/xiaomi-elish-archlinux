@@ -89,15 +89,24 @@ kernel is still booted.
 
 ## Volume ceiling
 
-At 100% sink volume the click the owner hears on the right side is digital
-clipping inside the ADSP, not the amplifiers: lowering `Analog PCM Volume`
-(18 → 12) or `Digital PCM Volume` (817 → 800) changes loudness but leaves the
-clicks, and the values do hold during playback (DAPM does not reset them). What
-removes them is `DRE Switch = Off` plus a longer `PCM Soft Ramp` and keeping the
-stream below full scale. `scripts/volume-cap.sh` (unit:
-`config/elish-volume-cap.service`) keeps the speaker sink at 90% by watching
-`pactl subscribe`; a "default" volume is not a cap, the slider goes back to 100%
-the moment it is dragged.
+Above roughly 90% the sound distorts - and the threshold tracks the *sink
+percentage*, not the output level: cutting the amplifier by 5 dB
+(`Digital PCM Volume` 817 -> 776) leaves the distortion starting at the same UI
+percentage, and at 100% the codec register is unchanged from 50%
+(`ctl-get hw:0 "TLH Digital PCM Volume"` stays at its set value whatever the
+slider does). So PipeWire at 100% hands the stream over without software
+attenuation and the ADSP's S16 path colours it - the same conversion weakness the
+`q6asm` S16-only patch works around.
+
+The fix therefore lives in the stream, not in the amplifier:
+`scripts/volume-cap.sh` (unit `config/elish-volume-cap.service`) watches
+`pactl subscribe` and clamps the sink to 88%, the highest value the owner
+confirmed clean. `Digital PCM Volume = 776` stays as a further -5 dB so there is
+headroom for content that is recorded hot.
+
+A cap is a wall, not a ramp: pushing the slider past it snaps back immediately,
+which is audible as steps while audio plays. That is expected - do not "fix" it
+by loosening the cap, the alternative is distortion.
 
 ## Verification without playing loud audio
 
