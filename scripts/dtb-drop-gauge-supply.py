@@ -20,7 +20,7 @@ from pathlib import Path
 
 def main() -> int:
     if len(sys.argv) != 3:
-        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
+        print("usage: dtb-drop-gauge-supply.py <in.dtb> <out.dtb>", file=sys.stderr)
         return 2
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
     for tool in ("dtc",):
