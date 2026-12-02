@@ -36,6 +36,24 @@ wpctl status
 journalctl -k -b -g 'cs35l41|Algorithm coefficient version|Tertiary TDM' --no-pager
 ```
 
+### CPU frequency on the mainline kernel
+
+`linux-aarch64` ships `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, so every boot
+pins all three clusters at their maximum (`1804800`, `2419200`, `2841600`) and
+`schedutil` is never used even though it is built in. `qcom-cpufreq-hw` supports
+it fine:
+
+```sh
+cat /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors
+# conservative ondemand userspace powersave performance schedutil
+echo schedutil | sudo tee /sys/devices/system/cpu/cpufreq/policy*/scaling_governor
+```
+
+Make it stick from the boot entry instead of a service - `config/arch-elish-mainline.conf`
+already carries `cpufreq.default_governor=schedutil`. The GPU is not affected: it
+runs `simple_ondemand` on `3d00000.gpu` (305 MHz idle of 670 MHz max), and so does
+UFS.
+
 ### Arch's own 7.3.7 kernel
 
 Magma 7.2.0 is not the only option: the stock `linux-aarch64` kernel boots this
