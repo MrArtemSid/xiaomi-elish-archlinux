@@ -2,6 +2,13 @@
 
 Mu-Silicium → ARM64 systemd-boot → Magma Linux 7.2.0 EFI stub + CSOT DTB (`acpi=off`) → ext4 `linux` → GNOME. This is not the Android ABL installation path. Do not flash Magma's Android `boot.img` over Mu-Silicium. BOE is not supported by these scripts.
 
+## Kernel modules Arch does not build
+
+Six DKMS packages (codec stack, TDM machine driver, panel, touchscreen, backlight,
+gauge) live in [dkms/](dkms/README.md); `sudo scripts/install-dkms.sh` installs all
+of them in dependency order and they rebuild automatically on kernel updates.
+Mainline audio bring-up and its pitfalls: [docs/mainline-audio.md](docs/mainline-audio.md).
+
 ## Build and install
 
 1. Start with a bootable Mu-Silicium slot and independent recovery with root ADB. This guide assumes existing `linux` and `cust` partitions; it does not create, resize, or discover safe boundaries for them. Replacing either partition destroys its previous contents. Back up data and both GPT tables before changing anything.
