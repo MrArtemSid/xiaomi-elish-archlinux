@@ -36,6 +36,28 @@ wpctl status
 journalctl -k -b -g 'cs35l41|Algorithm coefficient version|Tertiary TDM' --no-pager
 ```
 
+### Boot the Arch kernel with the 7.2.0 device tree
+
+The device tree matters more than expected. Booting `linux-aarch64` with the
+DTB built from the `7.3.0-dev` fork sources gives `DSI PLL(0) lock failed`
+during probe and a SLPI crash-recovery loop, and the machine hard-hangs about a
+minute after Steam starts (no trace: interrupts stop before any watchdog can
+fire). The very same kernel booted with Magma's `elish-csot.dtb` logs zero PLL
+failures, zero SLPI crashes, and Steam ran for minutes with the display, touch,
+Wi-Fi, Venus and audio all working.
+
+```sh
+sudo cp /boot/magma/elish-csot.dtb /boot/elish/sm8250-xiaomi-elish-magma.dtb
+sudo install -Dm644 config/arch-elish-mainline-magmadts.conf /boot/loader/entries/
+```
+
+`config/arch-elish-mainline-magmadts.conf` is the entry; keep the Magma kernel
+entry next to it as a fallback. The DTS sources of the two fork branches differ
+only in charging, USB and regulator nodes - not in `dsi`, `mdss`, `gpu`,
+`opp-table` or `thermal` - so the win comes from the compiled 7.2.0 tree
+(its fastrpc heap covered `0x80000000`+, no `simple-framebuffer` node), not from
+a source-level display change.
+
 ### CPU frequency on the mainline kernel
 
 `linux-aarch64` ships `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, so every boot
