@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply the elish UCM HiFi speaker routing
+After=sound.target systemd-udev-settle.service
+ConditionPathExists=/proc/asound/card0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/alsaucm -c hw:0 set _verb HiFi set _enadev Speaker
+
+[Install]
+WantedBy=multi-user.target

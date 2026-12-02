@@ -49,23 +49,22 @@ cat /proc/asound/cards                              # 0 [Pro]: sm8250 - Xiaomi M
 
 ## Routing
 
-The upstream project's `elish-audio-ucm.service` runs
+`config/elish-audio-ucm.service` runs the upstream project's one-liner:
 
 ```sh
 alsaucm -c hw:0 set _verb HiFi set _enadev Speaker
 ```
 
-and on this kernel that is enough: breaking `PCM Source`, `ASP TX1 Source` and
-`DSP RX1 Source` by hand and re-running the command restores all three on all
-eight amplifiers. The Magma 7.2.0 kernel behaved differently - the same command
-returned 0 while the mixer stayed untouched, because the verb was already current
-and ALSA skips its `EnableSequence`. That, plus the codec registers resetting
-when the amplifiers hibernate, is why `scripts/audio-route.sh` exists: it writes
-the same values directly and can be re-applied after every power cycle by the
-`ExecStartPost` drop-in for `elish-amp-powercycle.service` in `config/`.
+It applies the amplifier routing on this kernel, even mid-stream: breaking
+`PCM Source`, `ASP TX1 Source` and `DSP RX1 Source` by hand and restarting the
+unit restores all three on all eight amplifiers. What does *not* happen on its
+own is a re-apply: a running stream does not re-run the enable sequence, so
+`PCM Source` stays `ASP` if nothing asks UCM to enable the device again. Hence
+the unit at boot and the `ExecStartPost` drop-in for
+`elish-amp-powercycle.service` in `config/` - the codec registers reset when the
+amps hibernate.
 
-Both paths must carry identical values, otherwise whichever runs last wins. What
-the amplifiers need is:
+The routing itself, in UCM terms:
 
 ```
 PCM Source         DSP
@@ -79,8 +78,14 @@ DRE Switch         Off
 + TERT_TDM_RX_0 Audio Mixer MultiMedia1 = 1
 ```
 
-`scripts/audio-ucm.sh` therefore rewrites those values into the downloaded UCM
-file before installing it, so an `alsaucm` run and `audio-route.sh` agree.
+`scripts/audio-ucm.sh` rewrites those values (they differ from the upstream
+file, which uses `DRE 1`, `4ms`, `817`) before installing the UCM tree; the
+DRE/gain settings exist because of the click described below.
+
+`scripts/audio-route.sh` + `elish-ctl-set` are the Magma 7.2.0 fallback: there
+`alsaucm` reports success without changing the mixer, because the verb is
+already current and ALSA skips its `EnableSequence`. Keep them only if that
+kernel is still booted.
 
 ## Volume ceiling
 

@@ -1,9 +1,11 @@
 #!/bin/sh
 # Route TERTIARY_TDM_RX_0 into the eight CS35L41 amps.
 #
-# PipeWire never applies the UCM "Speaker" EnableSequence, so the amps stay on
-# ASP/zero and the speakers are silent even though the DSP stream runs.  This
-# writes the routing directly with elish-ctl-set.
+# Magma 7.2.0 fallback: on that kernel `alsaucm ... set _enadev Speaker` returns 0
+# without touching the mixer (the verb is already current, so ALSA skips the
+# EnableSequence) and the amps stay on ASP/zero. This writes the same controls
+# directly with elish-ctl-set. On the Arch 7.3.7 kernel use the alsaucm unit
+# instead - see config/elish-audio-ucm.service and docs/mainline-audio.md.
 set -u
 
 CTL=/usr/local/bin/elish-ctl-set
