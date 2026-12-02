@@ -82,6 +82,29 @@ kernel update - DKMS does not cover this one.
 With the 7.2.0 device tree (see above) the stock module may already be enough;
 the tablet currently runs the patched one.
 
+### Battery: the gauge needs its charger link removed
+
+With Magma's device tree the fuel gauges sit in
+`i2c 0-0055: deferred probe pending: bq27xxx-battery: failed to register battery`
+(and the same on `13-0055`), `/sys/class/power_supply` is empty and GNOME shows no
+battery at all. The DTB wires each `bq27z561` to the charger's power_supply via
+`power-supplies`, and mainline ships no `bq2597x` driver, so that supplier never
+registers and the probe defers forever.
+
+```sh
+scripts/dtb-drop-gauge-supply.py /boot/magma/elish-csot.dtb /tmp/elish-magma.dtb
+sudo install -m644 /tmp/elish-magma.dtb /boot/elish/sm8250-xiaomi-elish-magma.dtb
+```
+
+The script decompiles the blob, removes `power-supplies` from the two
+`fuel-gauge@55` nodes only (the charger block keeps its own) and recompiles.
+After a reboot both gauges register:
+
+```
+bq27z561-0  Discharging  88%  4.228 V
+bq27z561-1  Discharging  87%  4.229 V
+```
+
 ### CPU frequency on the mainline kernel
 
 `linux-aarch64` ships `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, so every boot
