@@ -47,19 +47,31 @@ journalctl -k -b | grep -c 'AFE enable for port'    # 0
 cat /proc/asound/cards                              # 0 [Pro]: sm8250 - Xiaomi Mi Pad 5 Pro
 ```
 
-## Routing: UCM is not enough
+## Routing
 
-`alsaucm -c hw:0 set _verb HiFi set _enadev Speaker` returns 0 while the mixer
-stays untouched: once the verb is current, ALSA skips its `EnableSequence`, so
-`PCM Source` stays `ASP`, `ASP TX1 Source` and `DSP RX1 Source` stay `Zero`, and
-the amps never see TDM data. What works is writing the controls directly, which
-`scripts/audio-route.sh` does for all eight amplifiers:
+The upstream project's `elish-audio-ucm.service` runs
+
+```sh
+alsaucm -c hw:0 set _verb HiFi set _enadev Speaker
+```
+
+and on this kernel that is enough: breaking `PCM Source`, `ASP TX1 Source` and
+`DSP RX1 Source` by hand and re-running the command restores all three on all
+eight amplifiers. The Magma 7.2.0 kernel behaved differently - the same command
+returned 0 while the mixer stayed untouched, because the verb was already current
+and ALSA skips its `EnableSequence`. That, plus the codec registers resetting
+when the amplifiers hibernate, is why `scripts/audio-route.sh` exists: it writes
+the same values directly and can be re-applied after every power cycle by the
+`ExecStartPost` drop-in for `elish-amp-powercycle.service` in `config/`.
+
+Both paths must carry identical values, otherwise whichever runs last wins. What
+the amplifiers need is:
 
 ```
-PCM Source        DSP
-ASP TX1 Source    DSPTX1
-DSP RX1 Source    ASPRX1
-DSP RX2 Source    Zero
+PCM Source         DSP
+ASP TX1 Source     DSPTX1
+DSP RX1 Source     ASPRX1
+DSP RX2 Source     Zero
 Digital PCM Volume 800
 Analog PCM Volume  18
 PCM Soft Ramp      15ms
@@ -67,13 +79,8 @@ DRE Switch         Off
 + TERT_TDM_RX_0 Audio Mixer MultiMedia1 = 1
 ```
 
-Install it as a oneshot unit (`config/elish-audio-route.service`) and re-apply it
-after every codec power cycle, because the CS35L41 registers reset when the amps
-hibernate — hence the `ExecStartPost` drop-in for `elish-amp-powercycle.service`
-in `config/elish-amp-powercycle.service.d/`.
-
-An `alsaucm`-based unit (`scripts/audio-ucm.sh` and the Magma path) still works
-for the sink itself; it is the amplifier routing that has to be forced.
+`scripts/audio-ucm.sh` therefore rewrites those values into the downloaded UCM
+file before installing it, so an `alsaucm` run and `audio-route.sh` agree.
 
 ## Volume ceiling
 
