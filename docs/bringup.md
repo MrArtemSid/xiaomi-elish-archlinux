@@ -58,6 +58,30 @@ only in charging, USB and regulator nodes - not in `dsi`, `mdss`, `gpu`,
 (its fastrpc heap covered `0x80000000`+, no `simple-framebuffer` node), not from
 a source-level display change.
 
+### msm.ko: the display patch, as a patch
+
+The display override is a kernel module (`CONFIG_DRM_MSM=m`), but it cannot be a
+DKMS package: the patch touches `drivers/gpu/drm/msm` as a whole, so the build
+needs a real kernel tree. `patches/drm-msm/0001-drm-msm-dsi-fix-PLL-init-in-bonded-mode.patch`
+is the fork's commit `09e4c23` ("Reapply drm/msm: dsi: fix PLL init in bonded
+mode") - it drops the early return in `dsi_pll_enable_pll_bias()` and the
+`pll_enable_cnt = 1` / `= 0` assignments, so a second bonded link can re-arm the
+shared PLL while a disable from either link cannot switch it off underneath the
+other one.
+
+```sh
+HOST=alarm@elish scripts/build-msm.sh          # fetch source, patch, build, install
+```
+
+The script reads the running kernel version from the tablet, downloads the
+matching kernel.org tree, takes `.config` and `Module.symvers` from the device,
+applies everything in `patches/drm-msm/`, builds `drivers/gpu/drm/msm` and
+installs over the stock module (backup: `msm.ko.stock`). Re-run it after every
+kernel update - DKMS does not cover this one.
+
+With the 7.2.0 device tree (see above) the stock module may already be enough;
+the tablet currently runs the patched one.
+
 ### CPU frequency on the mainline kernel
 
 `linux-aarch64` ships `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, so every boot

@@ -13,7 +13,7 @@ Six DKMS packages (codec stack, TDM machine driver, panel, touchscreen, backligh
 gauge) live in [dkms/](dkms/README.md); `sudo scripts/install-dkms.sh` installs all
 of them in dependency order and they rebuild automatically on kernel updates.
 `msm.ko` (display) is not among them - it needs the whole `drivers/gpu/drm/msm`
-subtree and stays a manual override.
+subtree, so it stays a patch plus `scripts/build-msm.sh` instead.
 
 Mainline audio - why the ADSP refuses the TDM port, the amplifier routing, the
 volume ceiling and the verification helpers: [docs/mainline-audio.md](docs/mainline-audio.md).
