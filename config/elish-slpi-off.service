@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep the sensor DSP (SLPI) powered down
+# Mainline SLPI firmware crash-loops every ~40 s (sensor_process USER-PD DOG)
+# and no driver in this setup uses it, so stop the remoteproc at boot.
+After=sysinit.target local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/elish-slpi-off
+
+[Install]
+WantedBy=multi-user.target

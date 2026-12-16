@@ -21,6 +21,10 @@ The CPU governor also needs a look after switching kernels: Arch boots with
 `performance` and pins every cluster at its maximum - see
 [docs/bringup.md](docs/bringup.md#cpu-frequency-on-the-mainline-kernel).
 
+Sleep drains fast on mainline because SM8250 stays in s2idle with leaked RPMh
+sleep votes; the patch set and the Wi-Fi/SLPI userspace fixes are in
+[docs/bringup.md](docs/bringup.md#sleep).
+
 ## Build and install
 
 1. Start with a bootable Mu-Silicium slot and independent recovery with root ADB. This guide assumes existing `linux` and `cust` partitions; it does not create, resize, or discover safe boundaries for them. Replacing either partition destroys its previous contents. Back up data and both GPT tables before changing anything.

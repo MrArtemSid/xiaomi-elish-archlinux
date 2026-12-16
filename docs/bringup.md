@@ -164,6 +164,70 @@ gdbus call --system --dest net.hadess.SensorProxy --object-path /net/hadess/Sens
 journalctl -b -g 'crash detected in slpi|sensor_process' --no-pager | tail
 ```
 
+## Sleep
+
+Mainline on SM8250 only offers `s2idle` (`cat /sys/power/mem_sleep` shows
+`[s2idle]`; the firmware does not advertise PSCI `SYSTEM_SUSPEND`). The tablet
+still drains fast asleep because several drivers keep votes in the RPMh sleep
+set, so the SoC never reaches XO shutdown or DDR self-refresh. The stock 4.19
+kernel does not have this problem: its `qcom,lpm-levels` (cluster `llcc-off`,
+psci-mode `0xC24`), `CONFIG_QCOM_SMP2P_SLEEPSTATE`, and `CONFIG_CNSS2` /
+`CONFIG_PCI_MSM` Wi-Fi handoff release everything properly.
+
+The kernel blockers are collected in
+[`patches/sm8250-s2idle/`](../patches/sm8250-s2idle/README.md): camcc and the
+DSI PHY hold the XO prepare, the CPU→DDR interconnect votes stay in the sleep
+set, q6afe leaks LPASS core votes, `dwc3-qcom-legacy` keeps its DDR vote after
+resume, PCIe PARF interrupts block collapse, and the LPASS LPI pinctrl stays
+runtime-active. The 11 patches apply cleanly and build on
+`linux-sm8250-7.2.0_git20261010` (the Magma/pmOS tree) and have not been
+tested on the tablet yet. Arch's 7.3.7 kernel needs a rebase first.
+
+Two things are not kernel-fixable here and have a userspace fix:
+
+- **Wi-Fi**: QCA6390 keeps drawing during s2idle. Keeping it associated needs
+  the ADSP PCIe handoff that stock has (`cnss2` + `pci-msm`), which mainline
+  lacks. The hook blocks all `wlan` rfkill radios before suspend and restores
+  exactly those it changed after resume (Bluetooth untouched). On a Retroid
+  Pocket 5 (same SM8250/QCA6390) this measured 104 → 52 mA; Wi-Fi reconnects a
+  few seconds after wake.
+- **SLPI**: its firmware crash-loops every ~40 s on mainline (see Sensors), so
+  keep the remoteproc stopped. The service disables recovery and stops the
+  `slpi` remoteproc at boot; verify every remoteproc ends as
+  `state=offline recovery=disabled`.
+
+Install both on the tablet from a checkout (root):
+
+```sh
+sudo scripts/install-sleep-fixes.sh
+```
+
+That installs `/usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh`,
+`/usr/local/sbin/elish-slpi-off` with `config/elish-slpi-off.service`, enables
+the service, and masks `iio-sensor-proxy` if present.
+
+Verify with a timed suspend and the battery gauge:
+
+```sh
+cat /sys/power/mem_sleep
+sudo rtcwake -m no -s 120 && sudo systemctl suspend
+# before/after: charge_now in /sys/class/power_supply/*/
+```
+
+Once the kernel patches are built into the running kernel, the clock votes
+should also be gone during suspend:
+
+```sh
+cat /sys/kernel/debug/clk/cam_cc_xo_clk_src/clk_prepare_count   # 0
+cat /sys/kernel/debug/clk/disp_cc_mdss_ahb_clk/clk_prepare_count
+cat /sys/kernel/debug/clk/bi_tcxo/clk_prepare_count
+cat /sys/kernel/debug/wakeup_sources
+# trace clk:clk_unprepare + rpmh:rpmh_send_msg: [sleep] addr 0x300a0 data 0x0
+```
+
+Reference numbers from pocknix on SM8250: the full s2idle stack 62.7 → 47.9 mA
+(Flip 2); the Wi-Fi rfkill hook alone 104 → 52 mA (RP5).
+
 ## Recovery / desktop
 
 On the test tablet, slot `a` enters existing Lineage recovery (`fastboot set_active a` followed by `fastboot reboot recovery`); slot `b` boots Mu-Silicium. Verify actual slots before using these commands elsewhere. Confirm root and resolve block devices by name in recovery; never assume partition numbers. If an old recovery refuses ext4 read-write with `orphan_present` or `needs_recovery`, use modern native ARM64 e2fsprogs to replay and verify the journal while it is unmounted; do not strip ext4 features from a live filesystem. For offline desktop setup bind `/dev`, mount `/proc`, set a valid clock in recovery, initialize the Arch Linux ARM keyring and stage signed packages with a coherent repository DB. Keep `/boot` unmounted and skip replacing the known-good kernel. Cleanly unmount before reboot.
