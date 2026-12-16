@@ -25,6 +25,26 @@ adjust_webhelper() {
 
 case "${1:-}" in
 on)
+	cpu_gov=${2:-performance}
+	gpu_gov=${3:-performance}
+
+	[ -e /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors ] && {
+		avail=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)
+		case " $avail " in *" $cpu_gov "*) ;; *)
+			echo "elish-game-mode: unsupported CPU governor: $cpu_gov" >&2
+			exit 2
+			;;
+		esac
+	}
+	[ -e "$GPU/available_governors" ] && {
+		avail=$(cat "$GPU/available_governors")
+		case " $avail " in *" $gpu_gov "*) ;; *)
+			echo "elish-game-mode: unsupported GPU governor: $gpu_gov" >&2
+			exit 2
+			;;
+		esac
+	}
+
 	mkdir -p "$STATE"
 
 	if [ ! -f "$STATE/cpu" ]; then
@@ -33,13 +53,17 @@ on)
 			[ -e "$p/scaling_governor" ] || continue
 			pol=$(basename "$p")
 			echo "$pol $(cat "$p/scaling_governor")" >> "$STATE/cpu"
-			echo performance > "$p/scaling_governor"
+			echo "$cpu_gov" > "$p/scaling_governor"
+		done
+	else
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			[ -e "$p/scaling_governor" ] && echo "$cpu_gov" > "$p/scaling_governor"
 		done
 	fi
 
-	if [ -e "$GPU/governor" ] && [ ! -f "$STATE/gpu" ]; then
-		cat "$GPU/governor" > "$STATE/gpu"
-		echo performance > "$GPU/governor"
+	if [ -e "$GPU/governor" ]; then
+		[ -f "$STATE/gpu" ] || cat "$GPU/governor" > "$STATE/gpu"
+		echo "$gpu_gov" > "$GPU/governor"
 	fi
 
 	if [ ! -f "$STATE/svc" ]; then

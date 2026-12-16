@@ -1,22 +1,51 @@
 #!/bin/bash
 # Run a game under the elish performance profile and restore on exit.
+# Options: --cpu <governor> --gpu <governor> --gamescope -- <command>
 set -u
 
 MODE=/usr/local/sbin/elish-game-mode
+cpu_gov=performance
+gpu_gov=performance
+use_gamescope=0
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--cpu)
+		cpu_gov=${2:?--cpu needs a governor}
+		shift 2
+		;;
+	--gpu)
+		gpu_gov=${2:?--gpu needs a governor}
+		shift 2
+		;;
+	--gamescope)
+		use_gamescope=1
+		shift
+		;;
+	--)
+		shift
+		break
+		;;
+	*)
+		break
+		;;
+	esac
+done
+
+[ $# -gt 0 ] || { echo "usage: $0 [--cpu gov] [--gpu gov] [--gamescope] -- command..." >&2; exit 2; }
 
 cleanup() {
 	sudo -n "$MODE" off >/dev/null 2>&1 || true
 }
 trap cleanup EXIT HUP INT TERM
 
-sudo -n "$MODE" on >/dev/null 2>&1 || true
+sudo -n "$MODE" on "$cpu_gov" "$gpu_gov" >/dev/null 2>&1 || true
 
 # Cap x86->ARM translated DXVK workloads at 60 fps unless overridden.
 export DXVK_FRAME_RATE="${DXVK_FRAME_RATE:-60}"
 export VKD3D_FRAME_RATE="${VKD3D_FRAME_RATE:-60}"
 
-if [ "${1:-}" = "--gamescope" ]; then
-	shift
+if [ "$use_gamescope" = 1 ]; then
 	# 1080p render scaled to the 2560x1600 panel, capped at 60 Hz.
 	gamescope -f -W 2560 -H 1600 -w 1920 -h 1080 -r 60 -F fsr -- "$@"
 else

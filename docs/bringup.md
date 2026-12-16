@@ -232,6 +232,15 @@ Three things have a userspace fix:
   elish-game-wrapper %command%
   ```
 
+  To test a less aggressive CPU profile, keep `schedutil` and only pin the GPU
+  at 670 MHz (the GPU has only `simple_ondemand`/`performance`/`powersave`/
+  `userspace`; `performance` removes the 50 ms `simple_ondemand` ramp):
+  ```text
+  elish-game-wrapper --cpu schedutil --gpu performance %command%
+  ```
+  The wrapper accepts `--cpu <governor>` and `--gpu <governor>`, saves the
+  active governors in `/run/elish-game-mode` and restores them on exit.
+
   Or for an explicit 1080p→2560×1600 60 fps gamescope presentation path:
 
   ```text
