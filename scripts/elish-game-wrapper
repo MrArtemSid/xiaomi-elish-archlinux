@@ -38,6 +38,12 @@ game_pat=""
 for a in "$@"; do
 	case "$a" in
 	*.exe|*.EXE) game_pat="${a##*/}" ;;
+	*/steamapps/common/*)
+		case "$a" in
+		*/SteamLinuxRuntime*|*/FEX-Emu/*|*/Proton*) ;;
+		*) game_pat="${a##*/}" ;;
+		esac
+		;;
 	esac
 done
 

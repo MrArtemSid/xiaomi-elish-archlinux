@@ -37,10 +37,10 @@ find_game_pid() {
 		reaper|python3|steam|steam.exe|steamwebhelper|wineserver|\
 		winedevice.exe|services.exe|svchost.exe|explorer.exe|rpcss.exe|\
 		plugplay.exe|conhost.exe|srt-bwrap|pv-adverb|UnityCrashHandler64.exe|\
-		bash|sh)
+		FEXCompatTool|FEXServer|FEXServerManager|bash|sh)
 			continue
 			;;
-		*.ex|*.exe|*.EXE)
+		exe|*.ex|*.exe|*.EXE)
 			:
 			;;
 		*)
