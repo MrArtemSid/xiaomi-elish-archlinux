@@ -29,6 +29,8 @@ was rebased to the Arch 7.3.7 kernel, built, booted and tested on the tablet.
 | `1146-ASoC-qcom-qdsp6-q6afe-handle-LPASS-core-HW-devote-response.patch` | q6afe unvote now waits for the APR response (no leaked LPASS core votes) |
 | `1147-usb-dwc3-qcom-legacy-skip-resume-when-already-runtime-suspended.patch` | system resume re-enabled clocks and the 2.5 GB/s USB DDR vote on an already suspended glue |
 | `1016-scsi-ufs-ufs-qcom-enable-only-lane-clocks-in-lane-clock-apis.patch` | `ufs_qcom_enable_lane_clks()` bulk-enabled all 8 UFS host clocks; every suspend/resume leaked 7 `clk_prepare` refs, keeping `bi_tcxo` (XO) prepared forever |
+| `1107-ASoC-codecs-lpass-macro-force-runtime-suspend-across-system-sleep.patch` | LPASS macros only had runtime PM ops; their pm_clk votes kept the ADSP out of island through s2idle (AUDIO CXPC violator blocks CX collapse) |
+| `1108-soundwire-qcom-force-runtime-suspend-across-system-sleep.patch` | SoundWire controller stayed runtime-active with an open peripheral; force runtime suspend in system sleep for clock-stop buses |
 | `1149-PCI-qcom-mask-and-clear-unused-PARF-interrupts-on-SM8250.patch` | stale `PARF_INT_LINK_UP`/`LTR` bits blocked DDR/CXSD/AOSD collapse after Wi-Fi/PCIe teardown |
 | `1150-pinctrl-qcom-sm8250-lpass-lpi-force-runtime-suspend-across-sleep.patch` | LPASS LPI pinctrl runtime-active through s2idle kept LPASS clock votes |
 
