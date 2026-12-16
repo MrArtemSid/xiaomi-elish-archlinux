@@ -14,8 +14,8 @@ These patches were taken from `shuuri-labs/pocknix-os` (PRs #161, #181, #210
 and `kernel/sm8250/patches/30-sm8250/`) and verified against the exact
 postmarketOS fork tarball `linux-sm8250-7.2.0_git20261010` (sha512 matches the
 pmaports APKBUILD): all apply cleanly, the kernel builds with the elish CSOT
-config with 0 errors (3 pre-existing warnings), and the dtbs build. They have
-not been run on the tablet yet.
+config with 0 errors (3 pre-existing warnings), and the dtbs build; the set
+was rebased to the Arch 7.3.7 kernel, built, booted and tested on the tablet.
 
 | Patch | Blocker removed |
 |---|---|
@@ -28,6 +28,7 @@ not been run on the tablet yet.
 | `1145-ASoC-qcom-qdsp6-q6afe-fix-clk-vote-response-type-mismatch.patch` | q6afe lost the returned `client_handle`, so every LPASS unvote failed |
 | `1146-ASoC-qcom-qdsp6-q6afe-handle-LPASS-core-HW-devote-response.patch` | q6afe unvote now waits for the APR response (no leaked LPASS core votes) |
 | `1147-usb-dwc3-qcom-legacy-skip-resume-when-already-runtime-suspended.patch` | system resume re-enabled clocks and the 2.5 GB/s USB DDR vote on an already suspended glue |
+| `1016-scsi-ufs-ufs-qcom-enable-only-lane-clocks-in-lane-clock-apis.patch` | `ufs_qcom_enable_lane_clks()` bulk-enabled all 8 UFS host clocks; every suspend/resume leaked 7 `clk_prepare` refs, keeping `bi_tcxo` (XO) prepared forever |
 | `1149-PCI-qcom-mask-and-clear-unused-PARF-interrupts-on-SM8250.patch` | stale `PARF_INT_LINK_UP`/`LTR` bits blocked DDR/CXSD/AOSD collapse after Wi-Fi/PCIe teardown |
 | `1150-pinctrl-qcom-sm8250-lpass-lpi-force-runtime-suspend-across-sleep.patch` | LPASS LPI pinctrl runtime-active through s2idle kept LPASS clock votes |
 
@@ -40,6 +41,10 @@ Not included on purpose:
 - `1151/1152` (Retroid gamepad LED/MCU PM): unrelated hardware.
 
 To use them in a kernel build, drop them into the patch directory that your
-build applies on top of the sm8250 tree (for the postmarketOS kernel build:
-`configs/kernel/patches/`, or for Arch's 7.3.7 kernel: rebase first, a few
-hunks moved between 7.2 and 7.3).
+build applies on top of the sm8250 tree. Status on elish (Arch 7.3.7 kernel,
+built and booted on the tablet): 1006, 1016, 1097, 1098, 1099, 1135, 1145,
+1146, 1147 and 1150 apply; 1149 is already in 7.3.7's `pcie-qcom.c`. 1118 is
+carried in the boot DTB (CPU→DDR tags = `QCOM_ICC_TAG_ACTIVE_ONLY` = 3). One
+more userspace hook is required for XO collapse: masking USB wakeup across
+suspend makes dwc3 take `core_exit()` and release the SNPS HS PHY's `ref`
+RPMH XO clock (see `scripts/sleep-usb-wakeup.sh`).

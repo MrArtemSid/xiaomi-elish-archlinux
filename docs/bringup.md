@@ -175,15 +175,25 @@ psci-mode `0xC24`), `CONFIG_QCOM_SMP2P_SLEEPSTATE`, and `CONFIG_CNSS2` /
 `CONFIG_PCI_MSM` Wi-Fi handoff release everything properly.
 
 The kernel blockers are collected in
-[`patches/sm8250-s2idle/`](../patches/sm8250-s2idle/README.md): camcc and the
-DSI PHY hold the XO prepare, the CPU→DDR interconnect votes stay in the sleep
-set, q6afe leaks LPASS core votes, `dwc3-qcom-legacy` keeps its DDR vote after
-resume, PCIe PARF interrupts block collapse, and the LPASS LPI pinctrl stays
-runtime-active. The 11 patches apply cleanly and build on
-`linux-sm8250-7.2.0_git20261010` (the Magma/pmOS tree) and have not been
-tested on the tablet yet. Arch's 7.3.7 kernel needs a rebase first.
+[`patches/sm8250-s2idle/`](../patches/sm8250-s2idle/README.md): camcc, the
+DSI PHY and the UFS lane-clock APIs hold `bi_tcxo` (XO) prepares, the
+CPU→DDR interconnect votes stay in the sleep set, q6afe leaks LPASS core
+votes, `dwc3-qcom-legacy` keeps its DDR vote after resume, PCIe PARF
+interrupts block collapse, and the LPASS LPI pinctrl stays runtime-active.
+The set is built into the tablet's `/boot/Image-sleep` (Arch 7.3.7 kernel
+with the rebased patches; the boot DTB has the CPU interconnect tags set to
+3); the same set applies to `linux-sm8250-7.2.0_git20261010`.
 
-Two things are not kernel-fixable here and have a userspace fix:
+Three things have a userspace fix:
+
+- **USB wakeup**: with USB wakeup enabled, the DWC3 host suspend path skips
+  `dwc3_core_exit()` and the SNPS HS PHYs keep their RPMH XO (`bi_tcxo`)
+  prepare across suspend, so the RPMh sleep TCS never gets
+  `xo.lvl=0` (`addr 0x300a0`). The hook disables USB wakeup for the four
+  `a600000/a6f8800/a800000/a8f88000` platform devices before suspend and
+  restores it after resume; then `bi_tcxo` reaches prepare count 0 and the
+  suspend trace shows `rpmh_send_msg ... tcs(m): 2 [sleep] addr: 0x300a0
+  data: 0x0`.
 
 - **Wi-Fi**: QCA6390 keeps drawing during s2idle. Keeping it associated needs
   the ADSP PCIe handoff that stock has (`cnss2` + `pci-msm`), which mainline
@@ -196,13 +206,14 @@ Two things are not kernel-fixable here and have a userspace fix:
   `slpi` remoteproc at boot; verify every remoteproc ends as
   `state=offline recovery=disabled`.
 
-Install both on the tablet from a checkout (root):
+Install the hooks and service on the tablet from a checkout (root):
 
 ```sh
 sudo scripts/install-sleep-fixes.sh
 ```
 
-That installs `/usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh`,
+That installs `/usr/lib/systemd/system-sleep/40-elish-usb-wakeup.sh`,
+`/usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh`,
 `/usr/local/sbin/elish-slpi-off` with `config/elish-slpi-off.service`, enables
 the service, and masks `iio-sensor-proxy` if present.
 

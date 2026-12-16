@@ -12,6 +12,8 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 
+install -Dm755 "$HERE/scripts/sleep-usb-wakeup.sh" \
+	/usr/lib/systemd/system-sleep/40-elish-usb-wakeup.sh
 install -Dm755 "$HERE/scripts/sleep-wifi-rfkill.sh" \
 	/usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh
 install -Dm755 "$HERE/scripts/slpi-off.sh" /usr/local/sbin/elish-slpi-off
@@ -19,7 +21,8 @@ install -Dm644 "$HERE/config/elish-slpi-off.service" \
 	/etc/systemd/system/elish-slpi-off.service
 
 systemctl daemon-reload
-systemctl enable --now elish-slpi-off.service
+systemctl enable elish-slpi-off.service
+systemctl restart elish-slpi-off.service
 
 if [ -e /usr/lib/systemd/system/iio-sensor-proxy.service ] || \
    [ -e /lib/systemd/system/iio-sensor-proxy.service ] || \
@@ -28,7 +31,8 @@ if [ -e /usr/lib/systemd/system/iio-sensor-proxy.service ] || \
 fi
 
 echo "installed:"
-ls -l /usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh \
+ls -l /usr/lib/systemd/system-sleep/40-elish-usb-wakeup.sh \
+      /usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh \
       /usr/local/sbin/elish-slpi-off \
       /etc/systemd/system/elish-slpi-off.service
 for r in /sys/class/remoteproc/remoteproc*; do
