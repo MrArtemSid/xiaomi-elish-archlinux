@@ -4,7 +4,7 @@
 set -u
 
 MODE=/usr/local/sbin/elish-game-mode
-cpu_gov=performance
+cpu_gov=schedutil
 gpu_gov=simple_ondemand
 use_gamescope=0
 
@@ -34,12 +34,19 @@ done
 
 [ $# -gt 0 ] || { echo "usage: $0 [--cpu gov] [--gpu gov] [--gamescope] -- command..." >&2; exit 2; }
 
+game_pat=""
+for a in "$@"; do
+	case "$a" in
+	*.exe|*.EXE) game_pat="${a##*/}" ;;
+	esac
+done
+
 cleanup() {
 	sudo -n "$MODE" off >/dev/null 2>&1 || true
 }
 trap cleanup EXIT HUP INT TERM
 
-sudo -n "$MODE" on "$cpu_gov" "$gpu_gov" >/dev/null 2>&1 || true
+sudo -n "$MODE" on "$cpu_gov" "$gpu_gov" "$game_pat" >/dev/null 2>&1 || true
 
 # Cap x86->ARM translated DXVK workloads at 60 fps unless overridden.
 export DXVK_FRAME_RATE="${DXVK_FRAME_RATE:-60}"

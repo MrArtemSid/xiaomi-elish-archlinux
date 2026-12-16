@@ -23,10 +23,52 @@ adjust_webhelper() {
 	done
 }
 
+# The game's main thread and DXVK worker threads belong on the three big
+# cores (4-6) and the prime core (7), not on the little cores 0-3. The
+# heavy main thread is pinned to the prime core; every other thread is
+# limited to 4-7. Re-apply periodically because threads created by the
+# pinned main thread inherit CPU7 only.
+find_game_pid() {
+	local pat="$1" p comm
+	[ -n "$pat" ] || pat='steamapps[\\/]common[\\/].*[.]exe'
+	for p in $(pgrep -u "$USER_NAME" -f "$pat" 2>/dev/null); do
+		comm=$(cat "/proc/$p/comm" 2>/dev/null) || continue
+		case "$comm" in
+		reaper|python3|steam|steam.exe|steamwebhelper|wineserver|\
+		winedevice.exe|services.exe|svchost.exe|explorer.exe|rpcss.exe|\
+		plugplay.exe|conhost.exe|srt-bwrap|pv-adverb|UnityCrashHandler64.exe|\
+		bash|sh)
+			continue
+			;;
+		*.ex|*.exe|*.EXE)
+			:
+			;;
+		*)
+			continue
+			;;
+		esac
+		echo "$p"
+		return 0
+	done
+	return 1
+}
+
+affinity_watch() {
+	local pat="$1" p
+	while [ ! -f "$STATE/affinity.stop" ]; do
+		p=$(find_game_pid "$pat") || { sleep 2; continue; }
+		echo "$p" > "$STATE/affinity.pid" 2>/dev/null || true
+		taskset -a -pc 4-7 "$p" >/dev/null 2>&1 || true
+		taskset -pc 7 "$p" >/dev/null 2>&1 || true
+		sleep 2
+	done
+}
+
 case "${1:-}" in
 on)
 	cpu_gov=${2:-performance}
 	gpu_gov=${3:-performance}
+	game_pat=${4:-}
 
 	[ -e /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors ] && {
 		avail=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)
@@ -94,10 +136,35 @@ on)
 
 	adjust_webhelper 10
 	pkill -TERM -u "$USER_NAME" -f '[g]nome-power-statistics' 2>/dev/null || true
+
+	# Restart the affinity watcher with the game executable pattern.
+	rm -f "$STATE/affinity.stop"
+	if [ -f "$STATE/affinity.watcher" ]; then
+		kill "$(cat "$STATE/affinity.watcher" 2>/dev/null)" 2>/dev/null || true
+	fi
+	setsid "$0" _affinity-watch "$game_pat" </dev/null >/dev/null 2>&1 &
+	echo $! > "$STATE/affinity.watcher"
 	echo "elish-game-mode: on"
 	;;
 
+_affinity-watch)
+	affinity_watch "${2:-}"
+	exit 0
+	;;
+
 off)
+	if [ -f "$STATE/affinity.watcher" ]; then
+		touch "$STATE/affinity.stop"
+		kill "$(cat "$STATE/affinity.watcher" 2>/dev/null)" 2>/dev/null || true
+		rm -f "$STATE/affinity.watcher"
+	fi
+	if [ -f "$STATE/affinity.pid" ]; then
+		p=$(cat "$STATE/affinity.pid" 2>/dev/null)
+		[ -n "$p" ] && kill -0 "$p" 2>/dev/null && taskset -a -pc 0-7 "$p" >/dev/null 2>&1 || true
+		rm -f "$STATE/affinity.pid"
+	fi
+	rm -f "$STATE/affinity.stop"
+
 	if [ -f "$STATE/cpu" ]; then
 		while read -r pol gov; do
 			[ -n "$pol" ] && [ -e "/sys/devices/system/cpu/cpufreq/$pol/scaling_governor" ] && \

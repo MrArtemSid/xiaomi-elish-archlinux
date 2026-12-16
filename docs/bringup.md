@@ -221,9 +221,9 @@ Three things have a userspace fix:
   `qca6390` PCIe endpoint/`ath11k` probe succeeds at boot.
 - **Gaming profile**: `scripts/elish-game-mode` (root helper) and
   `scripts/elish-game-wrapper` (user wrapper) reduce contention from the
-  x86→ARM FEX + Proton stack. Wrapper sets CPU to `performance` and leaves
-  GPU on `simple_ondemand` by default (`--gpu performance` pins the GPU at
-  670 MHz; `--cpu schedutil` keeps CPU on demand scaling),
+  x86→ARM FEX + Proton stack. Wrapper keeps CPU on `schedutil` (Pocknix-style
+  scx_lavd option; `--cpu performance` is available for A/B) and leaves GPU on
+  `simple_ondemand` by default (`--gpu performance` pins the GPU at 670 MHz),
   stops `localsearch-3`, `gnome-software`, `waydroid-container` and lowers
   `steamwebhelper` priority while the game runs, restores governors/priority
   on exit, and defaults `DXVK_FRAME_RATE=60` (override with an environment
@@ -232,6 +232,13 @@ Three things have a userspace fix:
   (The game profile also lifts the GPU `min_freq` to the first OPP >= 75% of
   max while active, mirroring Pocknix's `gpu_min = 0.75` floor for
   `simple_ondemand` under FEX on A650 — 525 MHz on elish's 670 MHz top OPP.)
+  It also runs an affinity watcher: all game threads are constrained to the
+  big+prime cluster (`CPU4-7`) and the main game thread is pinned to the prime
+  core (`CPU7`), leaving little cores `0-3` to GNOME/Steam. On the test tablet
+  the main thread moved from big CPU4 at 2.42 GHz to CPU7 at 2.84 GHz, render
+  and DXVK threads stayed on CPU4-6, and the game became visibly smoother
+  (CPU7 was previously idling at 844 MHz). The watcher re-applies every 2 s
+  because threads created by the pinned main thread inherit CPU7 only.
 
   ```text
   elish-game-wrapper %command%
