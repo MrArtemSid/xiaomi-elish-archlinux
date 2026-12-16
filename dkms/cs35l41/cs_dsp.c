@@ -1131,6 +1131,8 @@ void cs_dsp_hibernate(struct cs_dsp *dsp, bool hibernate)
 
 	if (!dsp->running) {
 		cs_dsp_dbg(dsp, "Cannot hibernate, DSP not running\n");
+		if (!hibernate)
+			dsp->hibernating = false;
 		goto out;
 	}
 

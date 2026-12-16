@@ -259,14 +259,18 @@ Three things have a userspace fix:
   both ±5.5 V rails at brightness 0 left the panel dark on resume (backlight
   on, no image) because the bias was restored too late before `drm_panel` prepare. It was reverted; keep ktz8866 untouched unless the bias is
   restored in a panel follower before `panel_prepare()`.
-- **CS35L41 speaker amps / LPASS VA macro (reverted experiments)**: a
-  hibernate-based CS35L41 idle-suspend fix brought the 302 s s2idle draw down
-  to 5 mAh (~16.6 mA) and all eight amps to `runtime_status=suspended`, but
-  audio failed after resume with the protection DSP unable to boot
-  (`POST_PMU ... DSP1 event failed: -5`, `Enable(1) failed: -110`), so both
-  that driver change and the LPASS VA `1142` runtime-PM clock patch were
-  rolled back to the known-good modules. A working amp suspend must preserve
-  or reload the DSP firmware across hibernate before being re-enabled.
+- **CS35L41 speaker amps**: runtime suspend now hibernates the amps with
+  `IRQ1_MASK1..4` masked and the runtime IRQ disabled, so the DSP mailbox
+  ping-pong stops (all eight amps `runtime_status=suspended`, cs35l41 IRQ count
+  stays flat). Runtime resume exits hibernate whenever `hibernated` is set, even
+  when DAPM cleared `cs_dsp.running/booted` during system sleep, restores the
+  IRQ masks, syncs the register cache and reloads the protection DSP firmware
+  through `wm_adsp_power_up()` if DAPM powered it down. System sleep uses
+  `pm_runtime_force_suspend/resume`. Verified on 7.3.7 `#3`: an s2idle cycle
+  leaves all amps suspended, `DSP1 running=Y booted=Y`, no cs35l41/Enable
+  errors on wake, and a forced runtime resume clears `hibernating`. The LPASS
+  VA macro `1142` runtime-PM clock patch remains reverted; re-evaluate it
+  separately for sleep current.
 - **RPMhPD/ICC `sync_state()` clamp**: `qcom-rpmhpd` never ran `sync_state()`
   because the enabled DT nodes `ad00000.clock-controller` (camcc, driver not
   built), `1dfa000.crypto` (QCE), `ac6a000.camss` and `793000.rng` had no

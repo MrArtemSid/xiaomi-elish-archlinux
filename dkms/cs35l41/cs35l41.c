@@ -389,6 +389,9 @@ static irqreturn_t cs35l41_irq(int irq, void *data)
 	unsigned int i;
 	int ret;
 
+	if (cs35l41->hibernated)
+		return IRQ_HANDLED;
+
 	ret = pm_runtime_resume_and_get(cs35l41->dev);
 	if (ret < 0) {
 		dev_err(cs35l41->dev,
@@ -1395,6 +1398,34 @@ void cs35l41_remove(struct cs35l41_private *cs35l41)
 }
 EXPORT_SYMBOL_GPL(cs35l41_remove);
 
+static void cs35l41_mask_irqs(struct cs35l41_private *cs35l41)
+{
+	int i;
+
+	for (i = 0; i < 4; i++)
+		regmap_read(cs35l41->regmap,
+			    CS35L41_IRQ1_MASK1 + i * CS35L41_REGSTRIDE,
+			    &cs35l41->irq_masks[i]);
+	for (i = 0; i < 4; i++)
+		regmap_write(cs35l41->regmap,
+			     CS35L41_IRQ1_MASK1 + i * CS35L41_REGSTRIDE,
+			     0xffffffff);
+	cs35l41->irq_masks_saved = true;
+}
+
+static void cs35l41_restore_irqs(struct cs35l41_private *cs35l41)
+{
+	int i;
+
+	if (!cs35l41->irq_masks_saved)
+		return;
+	for (i = 0; i < 4; i++)
+		regmap_write(cs35l41->regmap,
+			     CS35L41_IRQ1_MASK1 + i * CS35L41_REGSTRIDE,
+			     cs35l41->irq_masks[i]);
+	cs35l41->irq_masks_saved = false;
+}
+
 static int cs35l41_runtime_suspend(struct device *dev)
 {
 	struct cs35l41_private *cs35l41 = dev_get_drvdata(dev);
@@ -1405,6 +1436,10 @@ static int cs35l41_runtime_suspend(struct device *dev)
 		return 0;
 
 	wm_adsp_hibernate(&cs35l41->dsp, true);
+	cs35l41->hibernated = true;
+	disable_irq_nosync(cs35l41->irq);
+	cs35l41->irq_runtime_disabled = true;
+	cs35l41_mask_irqs(cs35l41);
 	cs35l41_enter_hibernate(dev, cs35l41->regmap, cs35l41->hw_cfg.bst_type);
 
 	regcache_cache_only(cs35l41->regmap, true);
@@ -1420,7 +1455,14 @@ static int cs35l41_runtime_resume(struct device *dev)
 
 	dev_dbg(cs35l41->dev, "Runtime resume\n");
 
-	if (!cs35l41->dsp.preloaded || !cs35l41->dsp.cs_dsp.running)
+	/*
+	 * Exit hibernate whenever the part was actually put into hibernate,
+	 * even if the DSP was stopped afterwards (DAPM PMD can clear
+	 * cs_dsp.running while the codec is runtime suspended). Otherwise the
+	 * next DAPM power-up and DSP firmware reload would talk to a sleeping
+	 * part and fail with -110.
+	 */
+	if (!cs35l41->hibernated)
 		return 0;
 
 	regcache_cache_only(cs35l41->regmap, false);
@@ -1429,16 +1471,38 @@ static int cs35l41_runtime_resume(struct device *dev)
 	if (ret)
 		return ret;
 
+	cs35l41->hibernated = false;
+
 	/* Test key needs to be unlocked to allow the OTP settings to re-apply */
 	cs35l41_test_key_unlock(cs35l41->dev, cs35l41->regmap);
 	ret = regcache_sync(cs35l41->regmap);
 	cs35l41_test_key_lock(cs35l41->dev, cs35l41->regmap);
+
+	cs35l41_restore_irqs(cs35l41);
+	if (cs35l41->irq_runtime_disabled) {
+		enable_irq(cs35l41->irq);
+		cs35l41->irq_runtime_disabled = false;
+	}
 
 	wm_adsp_hibernate(&cs35l41->dsp, false);
 
 	if (ret) {
 		dev_err(cs35l41->dev, "Failed to restore register cache: %d\n", ret);
 		return ret;
+	}
+
+	/*
+	 * DAPM may have powered down the protection DSP while the amplifier
+	 * was hibernated (system sleep drops the widget and clears booted).
+	 * Reload the firmware now that the part is awake, before the next
+	 * DAPM power-up re-enables the amplifier.
+	 */
+	if (cs35l41->dsp.preloaded && !cs35l41->dsp.cs_dsp.booted) {
+		ret = wm_adsp_power_up(&cs35l41->dsp, true);
+		if (ret)
+			dev_err(cs35l41->dev,
+				"Failed to reload DSP firmware after hibernate: %d\n",
+				ret);
 	}
 
 	cs35l41_init_boost(cs35l41->dev, cs35l41->regmap, &cs35l41->hw_cfg);
@@ -1449,11 +1513,16 @@ static int cs35l41_runtime_resume(struct device *dev)
 static int cs35l41_sys_suspend(struct device *dev)
 {
 	struct cs35l41_private *cs35l41 = dev_get_drvdata(dev);
+	int ret;
 
 	dev_dbg(cs35l41->dev, "System suspend, disabling IRQ\n");
 	disable_irq(cs35l41->irq);
 
-	return 0;
+	ret = pm_runtime_force_suspend(dev);
+	if (ret)
+		enable_irq(cs35l41->irq);
+
+	return ret;
 }
 
 static int cs35l41_sys_suspend_noirq(struct device *dev)
@@ -1479,11 +1548,13 @@ static int cs35l41_sys_resume_noirq(struct device *dev)
 static int cs35l41_sys_resume(struct device *dev)
 {
 	struct cs35l41_private *cs35l41 = dev_get_drvdata(dev);
+	int ret;
 
-	dev_dbg(cs35l41->dev, "System resume, reenabling IRQ\n");
+	dev_dbg(cs35l41->dev, "System resume, enabling IRQ\n");
+	ret = pm_runtime_force_resume(dev);
 	enable_irq(cs35l41->irq);
 
-	return 0;
+	return ret;
 }
 
 EXPORT_GPL_DEV_PM_OPS(cs35l41_pm_ops) = {
