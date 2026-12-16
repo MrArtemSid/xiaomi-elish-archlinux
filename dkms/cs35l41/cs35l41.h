@@ -31,10 +31,6 @@ struct cs35l41_private {
 	struct regmap *regmap;
 	struct regulator_bulk_data supplies[CS35L41_NUM_SUPPLIES];
 	int irq;
-	bool hibernated;
-	bool irq_runtime_disabled;
-	u32 irq_masks[4];
-	bool irq_masks_saved;
 	/* GPIO for /RST */
 	struct gpio_desc *reset_gpio;
 };
