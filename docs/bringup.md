@@ -229,6 +229,9 @@ Three things have a userspace fix:
   on exit, and defaults `DXVK_FRAME_RATE=60` (override with an environment
   variable). Install both, then use Steam launch option (`sudo
   scripts/install-game-mode.sh`):
+  (The game profile also lifts the GPU `min_freq` to the first OPP >= 75% of
+  max while active, mirroring Pocknix's `gpu_min = 0.75` floor for
+  `simple_ondemand` under FEX on A650 — 525 MHz on elish's 670 MHz top OPP.)
 
   ```text
   elish-game-wrapper %command%

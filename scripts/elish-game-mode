@@ -66,6 +66,16 @@ on)
 		echo "$gpu_gov" > "$GPU/governor"
 	fi
 
+	# Pocknix does the same for simple_ondemand on A650 under FEX: a 75% floor
+	# stops the governor from hunting down between frames.
+	if [ -e "$GPU/min_freq" ]; then
+		[ -f "$STATE/gpu_min" ] || cat "$GPU/min_freq" > "$STATE/gpu_min"
+		max=$(cat "$GPU/max_freq" 2>/dev/null || echo 0)
+		target=$((max * 3 / 4))
+		floor=$(awk -v t="$target" '{for (i = 1; i <= NF; i++) if ($i >= t) {print $i; exit}}' "$GPU/available_frequencies" 2>/dev/null)
+		[ -n "$floor" ] && echo "$floor" > "$GPU/min_freq" || true
+	fi
+
 	if [ ! -f "$STATE/svc" ]; then
 		: > "$STATE/svc"
 		for u in localsearch-3.service gnome-software.service; do
@@ -100,6 +110,11 @@ off)
 		gov=$(cat "$STATE/gpu")
 		[ -e "$GPU/governor" ] && echo "$gov" > "$GPU/governor"
 		rm -f "$STATE/gpu"
+	fi
+
+	if [ -f "$STATE/gpu_min" ]; then
+		[ -e "$GPU/min_freq" ] && cat "$STATE/gpu_min" > "$GPU/min_freq" || true
+		rm -f "$STATE/gpu_min"
 	fi
 
 	if [ -f "$STATE/svc" ]; then
