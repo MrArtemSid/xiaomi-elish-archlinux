@@ -1,0 +1,103 @@
+#!/bin/bash
+# Root helper: enter/leave the elish gaming profile.
+set -u
+
+STATE=/run/elish-game-mode
+USER_NAME=alarm
+USER_UID=1000
+GPU=/sys/class/devfreq/3d00000.gpu
+
+[ "$(id -u)" -eq 0 ] || { echo "elish-game-mode: must be root" >&2; exit 1; }
+
+user_systemctl() {
+	runuser -u "$USER_NAME" -- env \
+		XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+		DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+		systemctl --user "$@" >/dev/null 2>&1 || true
+}
+
+adjust_webhelper() {
+	local nice="$1" p
+	for p in $(pgrep -u "$USER_NAME" -x steamwebhelper 2>/dev/null); do
+		renice "$nice" -p "$p" >/dev/null 2>&1 || true
+	done
+}
+
+case "${1:-}" in
+on)
+	mkdir -p "$STATE"
+
+	if [ ! -f "$STATE/cpu" ]; then
+		: > "$STATE/cpu"
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			[ -e "$p/scaling_governor" ] || continue
+			pol=$(basename "$p")
+			echo "$pol $(cat "$p/scaling_governor")" >> "$STATE/cpu"
+			echo performance > "$p/scaling_governor"
+		done
+	fi
+
+	if [ -e "$GPU/governor" ] && [ ! -f "$STATE/gpu" ]; then
+		cat "$GPU/governor" > "$STATE/gpu"
+		echo performance > "$GPU/governor"
+	fi
+
+	if [ ! -f "$STATE/svc" ]; then
+		: > "$STATE/svc"
+		for u in localsearch-3.service gnome-software.service; do
+			st=$(runuser -u "$USER_NAME" -- env \
+				XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+				DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+				systemctl --user is-active "$u" 2>/dev/null || true)
+			echo "$u ${st:-inactive}" >> "$STATE/svc"
+			[ "$st" = active ] && user_systemctl stop "$u"
+		done
+		if systemctl is-active --quiet waydroid-container 2>/dev/null; then
+			echo "waydroid-container active" >> "$STATE/svc"
+			systemctl stop waydroid-container >/dev/null 2>&1 || true
+		fi
+	fi
+
+	adjust_webhelper 10
+	pkill -TERM -u "$USER_NAME" -f '[g]nome-power-statistics' 2>/dev/null || true
+	echo "elish-game-mode: on"
+	;;
+
+off)
+	if [ -f "$STATE/cpu" ]; then
+		while read -r pol gov; do
+			[ -n "$pol" ] && [ -e "/sys/devices/system/cpu/cpufreq/$pol/scaling_governor" ] && \
+				echo "$gov" > "/sys/devices/system/cpu/cpufreq/$pol/scaling_governor"
+		done < "$STATE/cpu"
+		rm -f "$STATE/cpu"
+	fi
+
+	if [ -f "$STATE/gpu" ]; then
+		gov=$(cat "$STATE/gpu")
+		[ -e "$GPU/governor" ] && echo "$gov" > "$GPU/governor"
+		rm -f "$STATE/gpu"
+	fi
+
+	if [ -f "$STATE/svc" ]; then
+		while read -r name st; do
+			case "$name" in
+			localsearch-3.service|gnome-software.service)
+				[ "$st" = active ] && user_systemctl start "$name"
+				;;
+			waydroid-container)
+				systemctl start waydroid-container >/dev/null 2>&1 || true
+				;;
+			esac
+		done < "$STATE/svc"
+		rm -f "$STATE/svc"
+	fi
+
+	adjust_webhelper 0
+	echo "elish-game-mode: off"
+	;;
+
+*)
+	echo "usage: $0 on|off" >&2
+	exit 2
+	;;
+esac

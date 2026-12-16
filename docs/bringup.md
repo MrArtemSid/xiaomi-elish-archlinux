@@ -203,6 +203,44 @@ Three things have a userspace fix:
   parent SMPS rails enabled. On a Retroid Pocket 5 (same SM8250/QCA6390) the
   Wi-Fi hook alone measured 104 → 52 mA; Wi-Fi reconnects a few seconds after
   wake.
+- **QCA6390 Bluetooth bring-up (boot race + BD address)**: two independent
+  issues kept Bluetooth from working. First, `pwrseq-qcom-wcn`'s `wlan` target
+  only raised `WLAN_EN`; on elish the QCA6390 PCIe link only trains with
+  `BT_EN` also high, so if `pci_pwrctrl` probed before `hci_uart` the link came
+  up as `Device not found`, the failure path powered `WLAN_EN` back down, and
+  the later BT firmware read timed out (`command 0xfc00 tx timeout`). Patch
+  `1200` makes the QCA6390 `wlan` target depend on the `bluetooth-enable`
+  unit, so PCIe power-on asserts both enables and the boot order no longer
+  matters. Second, the controller reports a zero/default BD address; with no
+  `local-bd-address` in DT the kernel sets `HCI_UNCONFIGURED` and BlueZ never
+  creates `/org/bluez/hci0`. Patch `1201` adds a locally administered address
+  (`02:42:45:4c:49:53`, DT bytes `[53 49 4c 45 42 02]`); the same property was
+  added to the boot DTB `/boot/elish/sm8250-xiaomi-elish-magma-s2idle.dtb`
+  (backup `.bak` kept alongside). With both in place `QCA setup on UART is
+  completed` is followed by a `Powered=true` `/org/bluez/hci0` adapter and the
+  `qca6390` PCIe endpoint/`ath11k` probe succeeds at boot.
+- **Gaming profile**: `scripts/elish-game-mode` (root helper) and
+  `scripts/elish-game-wrapper` (user wrapper) reduce contention from the
+  x86→ARM FEX + Proton stack. Wrapper enables `performance` CPU/GPU governors,
+  stops `localsearch-3`, `gnome-software`, `waydroid-container` and lowers
+  `steamwebhelper` priority while the game runs, restores governors/priority
+  on exit, and defaults `DXVK_FRAME_RATE=60` (override with an environment
+  variable). Install both, then use Steam launch option (`sudo
+  scripts/install-game-mode.sh`):
+
+  ```text
+  elish-game-wrapper %command%
+  ```
+
+  Or for an explicit 1080p→2560×1600 60 fps gamescope presentation path:
+
+  ```text
+  elish-game-wrapper --gamescope %command%
+  ```
+
+  Also disable the Steam in-game overlay in Steam settings; it preloads
+  `gameoverlayrenderer` into Proton/FEX. The panel remains 120 Hz; capping the
+  game at 60 fps halves the translated render workload on Adreno 650.
 - **Backlight (KTZ8866)**: an attempt to drop LCD bias, the enable GPIO and
   both ±5.5 V rails at brightness 0 left the panel dark on resume (backlight
   on, no image) because the bias was restored too late before `drm_panel` prepare. It was reverted; keep ktz8866 untouched unless the bias is

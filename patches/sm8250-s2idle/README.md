@@ -33,6 +33,8 @@ was rebased to the Arch 7.3.7 kernel, built, booted and tested on the tablet.
 | `1108-soundwire-qcom-force-runtime-suspend-across-system-sleep.patch` | SoundWire controller stayed runtime-active with an open peripheral; force runtime suspend in system sleep for clock-stop buses |
 | `1149-PCI-qcom-mask-and-clear-unused-PARF-interrupts-on-SM8250.patch` | stale `PARF_INT_LINK_UP`/`LTR` bits blocked DDR/CXSD/AOSD collapse after Wi-Fi/PCIe teardown |
 | `1150-pinctrl-qcom-sm8250-lpass-lpi-force-runtime-suspend-across-sleep.patch` | LPASS LPI pinctrl runtime-active through s2idle kept LPASS clock votes |
+| `1200-pwrseq-qcom-wcn-qca6390-assert-bt-enable-for-wlan.patch` | QCA6390 on elish needs `BT_EN` asserted before PCIe link training; without it pci-pwrctrl's WLAN power-on leaves the link down (or powers it off on failure) and Bluetooth init times out |
+| `1201-arm64-dts-qcom-elish-add-qca6390-bluetooth-bd-address.patch` | QCA6390 returns a zero/default BD address; without `local-bd-address` the controller stays `HCI_UNCONFIGURED`, BlueZ never exposes `hci0` |
 
 Not included on purpose:
 - `1148` (QCE runtime PM): `CONFIG_CRYPTO_DEV_QCE` is not set in the elish

@@ -1,0 +1,57 @@
+--- a/drivers/power/sequencing/pwrseq-qcom-wcn.c
++++ b/drivers/power/sequencing/pwrseq-qcom-wcn.c
+@@ -224,6 +224,19 @@
+ 	.disable = pwrseq_qcom_wcn_wlan_disable,
+ };
+ 
++/* QCA6390 on elish needs BT_EN asserted for the PCIe link to train. */
++static const struct pwrseq_unit_data *pwrseq_qcom_wcn_qca6390_wlan_deps[] = {
++	&pwrseq_qcom_wcn_bt_unit_data,
++	NULL
++};
++
++static const struct pwrseq_unit_data pwrseq_qcom_wcn_qca6390_wlan_unit_data = {
++	.name = "wlan-enable",
++	.deps = pwrseq_qcom_wcn_qca6390_wlan_deps,
++	.enable = pwrseq_qcom_wcn_wlan_enable,
++	.disable = pwrseq_qcom_wcn_wlan_disable,
++};
++
+ static const struct pwrseq_unit_data pwrseq_qcom_wcn6855_wlan_unit_data = {
+ 	.name = "wlan-enable",
+ 	.deps = pwrseq_qcom_wcn6855_unit_deps,
+@@ -265,6 +278,12 @@
+ 	.post_enable = pwrseq_qcom_wcn_pwup_delay,
+ };
+ 
++static const struct pwrseq_target_data pwrseq_qcom_wcn_qca6390_wlan_target_data = {
++	.name = "wlan",
++	.unit = &pwrseq_qcom_wcn_qca6390_wlan_unit_data,
++	.post_enable = pwrseq_qcom_wcn_pwup_delay,
++};
++
+ /* There are no separate BT and WLAN enablement pins */
+ static const struct pwrseq_target_data pwrseq_qcom_wcn3990_bt_target_data = {
+ 	.name = "bluetooth",
+@@ -291,6 +310,12 @@
+ static const struct pwrseq_target_data *pwrseq_qcom_wcn_targets[] = {
+ 	&pwrseq_qcom_wcn_bt_target_data,
+ 	&pwrseq_qcom_wcn_wlan_target_data,
++	NULL
++};
++
++static const struct pwrseq_target_data *pwrseq_qca6390_targets[] = {
++	&pwrseq_qcom_wcn_bt_target_data,
++	&pwrseq_qcom_wcn_qca6390_wlan_target_data,
+ 	NULL
+ };
+ 
+@@ -322,7 +347,7 @@
+ 	.num_vregs = ARRAY_SIZE(pwrseq_qca6390_vregs),
+ 	.pwup_delay_ms = 60,
+ 	.gpio_enable_delay_ms = 100,
+-	.targets = pwrseq_qcom_wcn_targets,
++	.targets = pwrseq_qca6390_targets,
+ };
+ 
+ static const char *const pwrseq_wcn3990_vregs[] = {

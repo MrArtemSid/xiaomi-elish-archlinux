@@ -1,0 +1,10 @@
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-elish-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-elish-common.dtsi
+@@ -1361,6 +1361,7 @@
+ 
+ 	bluetooth {
+ 		compatible = "qcom,qca6390-bt";
++		local-bd-address = [53 49 4c 45 42 02];
+ 
+ 		enable-gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
+ 		swctrl-gpios = <&tlmm 124 GPIO_ACTIVE_HIGH>;
