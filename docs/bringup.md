@@ -221,7 +221,9 @@ Three things have a userspace fix:
   `qca6390` PCIe endpoint/`ath11k` probe succeeds at boot.
 - **Gaming profile**: `scripts/elish-game-mode` (root helper) and
   `scripts/elish-game-wrapper` (user wrapper) reduce contention from the
-  x86→ARM FEX + Proton stack. Wrapper enables `performance` CPU/GPU governors,
+  x86→ARM FEX + Proton stack. Wrapper sets CPU to `performance` and leaves
+  GPU on `simple_ondemand` by default (`--gpu performance` pins the GPU at
+  670 MHz; `--cpu schedutil` keeps CPU on demand scaling),
   stops `localsearch-3`, `gnome-software`, `waydroid-container` and lowers
   `steamwebhelper` priority while the game runs, restores governors/priority
   on exit, and defaults `DXVK_FRAME_RATE=60` (override with an environment

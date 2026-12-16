@@ -5,7 +5,7 @@ set -u
 
 MODE=/usr/local/sbin/elish-game-mode
 cpu_gov=performance
-gpu_gov=performance
+gpu_gov=simple_ondemand
 use_gamescope=0
 
 while [ $# -gt 0 ]; do
