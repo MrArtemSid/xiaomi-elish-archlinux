@@ -203,13 +203,28 @@ Three things have a userspace fix:
   parent SMPS rails enabled. On a Retroid Pocket 5 (same SM8250/QCA6390) the
   Wi-Fi hook alone measured 104 → 52 mA; Wi-Fi reconnects a few seconds after
   wake.
-- **Backlight (KTZ8866)**: the driver enabled `bl_vddpos_5p5`/`bl_vddneg_5p5`
-  and the enable GPIO for its lifetime and only cleared the BL_EN bit on
-  blank, leaving LCD bias and both ±5.5 V rails on through suspend. The patched
-  `dkms/backlight-ktz8866/ktz8866.c` clears the bias, drops the enable GPIO and
-  disables both rails at brightness 0, and re-initialises the controller on
-  unblank. With this and the Bluetooth rfkill hook, a 179 s timed suspend
-  dropped from ~60 mA to ~40 mA (battery gauge, short sample).
+- **Backlight (KTZ8866)**: an attempt to drop LCD bias, the enable GPIO and
+  both ±5.5 V rails at brightness 0 left the panel dark on resume (backlight
+  on, no image) because the bias was restored too late before `drm_panel` prepare. It was reverted; keep ktz8866 untouched unless the bias is
+  restored in a panel follower before `panel_prepare()`.
+- **CS35L41 speaker amps**: the protection DSP raises its mailbox/hibernate
+  IRQ when `cs35l41_runtime_suspend()` sends the hibernate command; the IRQ
+  handler's `pm_runtime_resume_and_get()` woke the part back up every 3 s, so
+  seven of eight amps never left `runtime_status=active`. The driver now masks
+  `IRQ1_MASK1..4` and disables the IRQ across runtime hibernate, ignores an
+  IRQ while hibernated, restores the masks and re-enables the IRQ on resume,
+  and forces runtime suspend/hibernate in system sleep. All eight amps settle
+  at `runtime_status=suspended` with no IRQ traffic. A 302 s timed suspend
+  then dropped **5 mAh total across both batteries (~16.6 mA)**, versus
+  ~60–100 mA before the s2idle work. Expect a single speaker pop on the
+  hibernate/wake transitions; add a mute ramp if that is objectionable.
+- **LPASS VA macro**: pocknix 1107 only adds `SYSTEM_SLEEP_PM_OPS` while the
+  driver still uses `pm_clk_suspend()`, which calls `clk_disable()` but never
+  `clk_unprepare()`, leaving the `LPASS_HW_MACRO/DCODEC` votes prepared. The
+  VA macro now manages `macro/dcodec/mclk/npl` with `clk_prepare_enable()` /
+  `clk_disable_unprepare()` from runtime PM and uses
+  `DEFINE_RUNTIME_DEV_PM_OPS` (pocknix PR #210 1142, with the PM-ops conflict
+  resolved against 1107).
 - **RPMhPD/ICC `sync_state()` clamp**: `qcom-rpmhpd` never ran `sync_state()`
   because the enabled DT nodes `ad00000.clock-controller` (camcc, driver not
   built), `1dfa000.crypto` (QCE), `ac6a000.camss` and `793000.rng` had no
