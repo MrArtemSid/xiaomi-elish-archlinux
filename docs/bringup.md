@@ -195,12 +195,34 @@ Three things have a userspace fix:
   suspend trace shows `rpmh_send_msg ... tcs(m): 2 [sleep] addr: 0x300a0
   data: 0x0`.
 
-- **Wi-Fi**: QCA6390 keeps drawing during s2idle. Keeping it associated needs
-  the ADSP PCIe handoff that stock has (`cnss2` + `pci-msm`), which mainline
-  lacks. The hook blocks all `wlan` rfkill radios before suspend and restores
-  exactly those it changed after resume (Bluetooth untouched). On a Retroid
-  Pocket 5 (same SM8250/QCA6390) this measured 104 → 52 mA; Wi-Fi reconnects a
-  few seconds after wake.
+- **Wi-Fi and Bluetooth**: QCA6390 keeps drawing during s2idle. Keeping it
+  associated needs the ADSP PCIe handoff that stock has (`cnss2` +
+  `pci-msm`), which mainline lacks. The hook blocks the `wlan` and `bluetooth`
+  rfkill radios before suspend and restores exactly those it changed after
+  resume; an open `hci0` keeps the shared `qca6390-pmu` pwrseq rails and their
+  parent SMPS rails enabled. On a Retroid Pocket 5 (same SM8250/QCA6390) the
+  Wi-Fi hook alone measured 104 → 52 mA; Wi-Fi reconnects a few seconds after
+  wake.
+- **Backlight (KTZ8866)**: the driver enabled `bl_vddpos_5p5`/`bl_vddneg_5p5`
+  and the enable GPIO for its lifetime and only cleared the BL_EN bit on
+  blank, leaving LCD bias and both ±5.5 V rails on through suspend. The patched
+  `dkms/backlight-ktz8866/ktz8866.c` clears the bias, drops the enable GPIO and
+  disables both rails at brightness 0, and re-initialises the controller on
+  unblank. With this and the Bluetooth rfkill hook, a 179 s timed suspend
+  dropped from ~60 mA to ~40 mA (battery gauge, short sample).
+- **RPMhPD/ICC `sync_state()` clamp**: `qcom-rpmhpd` never ran `sync_state()`
+  because the enabled DT nodes `ad00000.clock-controller` (camcc, driver not
+  built), `1dfa000.crypto` (QCE), `ac6a000.camss` and `793000.rng` had no
+  bound driver. Until `sync_state()` completes, `rpmhpd_aggregate_corner()`
+  clamps every power domain's sleep corner to the maximum, and ICC keeps
+  `init_avg/init_peak = INT_MAX` floors. Adding
+  `fw_devlink.sync_state=timeout` to the kernel command line forces
+  `sync_state()` after the deferred-probe timeout (`state_synced=1`, no
+  `2147483647` entries in `interconnect_summary`); measured drain fell from
+  ~100 mA to ~60 mA. The proper fix is to enable `CONFIG_SM_CAMCC_8250` (with
+  patch 1097), `CONFIG_CRYPTO_DEV_QCE` (with patch 1148) and
+  `CONFIG_HW_RANDOM_QCOM`, or disable the unused camcc/camss/crypto/rng DT
+  nodes.
 - **SLPI**: its firmware crash-loops every ~40 s on mainline (see Sensors), so
   keep the remoteproc stopped. The service disables recovery and stops the
   `slpi` remoteproc at boot; verify every remoteproc ends as

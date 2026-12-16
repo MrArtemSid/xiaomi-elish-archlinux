@@ -1,13 +1,16 @@
 #!/bin/sh
-# Drop the WLAN radio while the tablet is suspended; restore exactly the
-# radios this hook changed on resume.  Bluetooth is left untouched.
+# Drop the WLAN and Bluetooth radios while the tablet is suspended; both
+# share the QCA6390 pwrseq rails, and an open hci0 keeps the PMU (and its
+# parent SMPS rails) powered. Restore exactly the radios this hook changed
+# on resume.
 # Install as /usr/lib/systemd/system-sleep/50-elish-wifi-rfkill.sh (0755).
 case "$1" in
 pre)
 	state=/run/elish-wifi-sleep
 	: > "$state"
 	for r in /sys/class/rfkill/rfkill*; do
-		[ "$(cat "$r/type" 2>/dev/null)" = wlan ] || continue
+		t=$(cat "$r/type" 2>/dev/null) || continue
+		case "$t" in wlan|bluetooth) ;; *) continue;; esac
 		[ "$(cat "$r/soft" 2>/dev/null)" = 1 ] && continue
 		basename "$r" >> "$state"
 		echo 1 > "$r/soft"

@@ -6,12 +6,14 @@
  */
 
 #include <linux/backlight.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
+#include <linux/regulator/consumer.h>
 
 #define DEFAULT_BRIGHTNESS 1500
 #define MAX_BRIGHTNESS 2047
@@ -47,8 +49,13 @@ struct ktz8866 {
 	struct i2c_client *client;
 	struct regmap *regmap;
 	bool led_on;
+	bool powered;
 	struct gpio_desc *enable_gpio;
+	struct regulator *vddpos;
+	struct regulator *vddneg;
 };
+
+static void ktz8866_init(struct ktz8866 *ktz);
 
 static const struct regmap_config ktz8866_regmap_config = {
 	.reg_bits = 8,
@@ -68,17 +75,71 @@ static int ktz8866_update_bits(struct ktz8866 *ktz, unsigned int reg,
 	return regmap_update_bits(ktz->regmap, reg, mask, val);
 }
 
+static int ktz8866_power_on(struct ktz8866 *ktz)
+{
+	int ret;
+
+	if (ktz->powered)
+		return 0;
+
+	ret = regulator_enable(ktz->vddpos);
+	if (ret)
+		return ret;
+	ret = regulator_enable(ktz->vddneg);
+	if (ret) {
+		regulator_disable(ktz->vddpos);
+		return ret;
+	}
+
+	usleep_range(500, 1000);
+	if (ktz->enable_gpio)
+		gpiod_set_value_cansleep(ktz->enable_gpio, 1);
+	usleep_range(500, 1000);
+
+	ktz8866_init(ktz);
+	ktz->powered = true;
+	ktz->led_on = false;
+
+	return 0;
+}
+
+static void ktz8866_power_off(struct ktz8866 *ktz)
+{
+	if (!ktz->powered)
+		return;
+
+	ktz8866_update_bits(ktz, BL_EN, BL_EN_BIT, 0);
+	ktz8866_write(ktz, LCD_BIAS_CFG1, 0);
+	if (ktz->enable_gpio)
+		gpiod_set_value_cansleep(ktz->enable_gpio, 0);
+	usleep_range(500, 1000);
+	regulator_disable(ktz->vddneg);
+	regulator_disable(ktz->vddpos);
+
+	ktz->powered = false;
+	ktz->led_on = false;
+}
+
 static int ktz8866_backlight_update_status(struct backlight_device *backlight_dev)
 {
 	struct ktz8866 *ktz = bl_get_data(backlight_dev);
 	unsigned int brightness = backlight_get_brightness(backlight_dev);
+	int ret;
 
-	if (!ktz->led_on && brightness > 0) {
+	if (brightness == 0) {
+		ktz8866_write(ktz, BL_BRT_LSB, 0);
+		ktz8866_write(ktz, BL_BRT_MSB, 0);
+		ktz8866_power_off(ktz);
+		return 0;
+	}
+
+	ret = ktz8866_power_on(ktz);
+	if (ret)
+		return ret;
+
+	if (!ktz->led_on) {
 		ktz8866_update_bits(ktz, BL_EN, BL_EN_BIT, BL_EN_BIT);
 		ktz->led_on = true;
-	} else if (brightness == 0) {
-		ktz8866_update_bits(ktz, BL_EN, BL_EN_BIT, 0);
-		ktz->led_on = false;
 	}
 
 	/* Set brightness */
@@ -140,16 +201,20 @@ static int ktz8866_probe(struct i2c_client *client)
 	if (IS_ERR(ktz->regmap))
 		return dev_err_probe(&client->dev, PTR_ERR(ktz->regmap), "failed to init regmap\n");
 
-	ret = devm_regulator_get_enable(&client->dev, "vddpos");
-	if (ret)
-		return dev_err_probe(&client->dev, ret, "get regulator vddpos failed\n");
-	ret = devm_regulator_get_enable(&client->dev, "vddneg");
-	if (ret)
-		return dev_err_probe(&client->dev, ret, "get regulator vddneg failed\n");
+	ktz->vddpos = devm_regulator_get(&client->dev, "vddpos");
+	if (IS_ERR(ktz->vddpos))
+		return dev_err_probe(&client->dev, PTR_ERR(ktz->vddpos), "get regulator vddpos failed\n");
+	ktz->vddneg = devm_regulator_get(&client->dev, "vddneg");
+	if (IS_ERR(ktz->vddneg))
+		return dev_err_probe(&client->dev, PTR_ERR(ktz->vddneg), "get regulator vddneg failed\n");
 
-	ktz->enable_gpio = devm_gpiod_get_optional(&client->dev, "enable", GPIOD_OUT_HIGH);
+	ktz->enable_gpio = devm_gpiod_get_optional(&client->dev, "enable", GPIOD_OUT_LOW);
 	if (IS_ERR(ktz->enable_gpio))
 		return PTR_ERR(ktz->enable_gpio);
+
+	ret = ktz8866_power_on(ktz);
+	if (ret)
+		return dev_err_probe(&client->dev, ret, "failed to power on\n");
 
 	memset(&props, 0, sizeof(props));
 	props.type = BACKLIGHT_RAW;
