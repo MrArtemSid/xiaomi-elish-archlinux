@@ -1,0 +1,45 @@
+# SM8250 s2idle power-collapse patch set
+
+Mainline on SM8250 has only `s2idle` (the firmware does not advertise PSCI
+`SYSTEM_SUSPEND`). Suspend means all CPUs enter `cluster-sleep-0`
+(`0x4100c244`) and the RPMh sleep set is written, but the SoC cannot reach XO
+shutdown or DDR self-refresh while drivers keep prepare/interconnect/LPASS
+votes in the sleep set. The stock Xiaomi 4.19 kernel does not have these bugs:
+`kona-pm.dtsi` uses `qcom,lpm-levels` (cluster `llcc-off`, psci-mode `0xC24`,
+`qcom,notify-rpm`), `CONFIG_QCOM_SMP2P_SLEEPSTATE=y`, and Wi-Fi stays alive
+via `CONFIG_CNSS2`/`CONFIG_PCI_MSM` handing the PCIe link to the ADSP. Mainline
+has none of that, so the votes below leak.
+
+These patches were taken from `shuuri-labs/pocknix-os` (PRs #161, #181, #210
+and `kernel/sm8250/patches/30-sm8250/`) and verified against the exact
+postmarketOS fork tarball `linux-sm8250-7.2.0_git20261010` (sha512 matches the
+pmaports APKBUILD): all apply cleanly, the kernel builds with the elish CSOT
+config with 0 errors (3 pre-existing warnings), and the dtbs build. They have
+not been run on the tablet yet.
+
+| Patch | Blocker removed |
+|---|---|
+| `1006-tty-serial-qcom-geni-mask-non-console-irq-on-suspend.patch` | non-console GENI UART IRQ (uart6/BT) stays masked across suspend |
+| `1097-clk-qcom-camcc-sm8250-keep-the-gdsc-clock-on-without-a-framework-vote.patch` | `cam_cc_gdsc_clk` as `CLK_IS_CRITICAL` kept `bi_tcxo` (XO) prepared forever |
+| `1098-drm-msm-dsi-phy-release-the-ahb-clock-prepare-in-runtime-suspend.patch` | DSI PHY `pm_clk` kept `disp_cc_mdss_ahb_clk` prepared, holding XO |
+| `1099-soc-qcom-smp2p-reset-inbound-state-only-on-restart.patch` | smp2p reported every inbound bit as new on each notification |
+| `1118-arm64-dts-qcom-sm8250-cpu-ddr-votes-active-only.patch` | CPU→DDR interconnect votes (tag 0 = ALWAYS) stayed in the sleep set, blocking DDR self-refresh |
+| `1135-cpufreq-qcom-cpufreq-hw-set-suspend-frequency.patch` | clusters stay at their last OPP across suspend; drop to the lowest one |
+| `1145-ASoC-qcom-qdsp6-q6afe-fix-clk-vote-response-type-mismatch.patch` | q6afe lost the returned `client_handle`, so every LPASS unvote failed |
+| `1146-ASoC-qcom-qdsp6-q6afe-handle-LPASS-core-HW-devote-response.patch` | q6afe unvote now waits for the APR response (no leaked LPASS core votes) |
+| `1147-usb-dwc3-qcom-legacy-skip-resume-when-already-runtime-suspended.patch` | system resume re-enabled clocks and the 2.5 GB/s USB DDR vote on an already suspended glue |
+| `1149-PCI-qcom-mask-and-clear-unused-PARF-interrupts-on-SM8250.patch` | stale `PARF_INT_LINK_UP`/`LTR` bits blocked DDR/CXSD/AOSD collapse after Wi-Fi/PCIe teardown |
+| `1150-pinctrl-qcom-sm8250-lpass-lpi-force-runtime-suspend-across-sleep.patch` | LPASS LPI pinctrl runtime-active through s2idle kept LPASS clock votes |
+
+Not included on purpose:
+- `1148` (QCE runtime PM): `CONFIG_CRYPTO_DEV_QCE` is not set in the elish
+  config, so the driver never probes;
+- `1140-1144` (LPASS RX/TX/VA/WSA macros): those nodes are `disabled` in
+  `sm8250.dtsi` and elish does not enable them (speakers run on CS35L41 over
+  q6afe TDM);
+- `1151/1152` (Retroid gamepad LED/MCU PM): unrelated hardware.
+
+To use them in a kernel build, drop them into the patch directory that your
+build applies on top of the sm8250 tree (for the postmarketOS kernel build:
+`configs/kernel/patches/`, or for Arch's 7.3.7 kernel: rebase first, a few
+hunks moved between 7.2 and 7.3).
