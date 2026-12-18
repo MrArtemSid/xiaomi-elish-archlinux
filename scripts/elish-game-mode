@@ -23,6 +23,13 @@ adjust_webhelper() {
 	done
 }
 
+# Bluetooth is only needed while a game is running. Keep the controller
+# radio blocked the rest of the time; systemd-rfkill persists this state.
+bt_radio() {
+	command -v rfkill >/dev/null 2>&1 || return 0
+	rfkill "$1" bluetooth >/dev/null 2>&1 || true
+}
+
 # The game's main thread and DXVK worker threads belong on the three big
 # cores (4-6) and the prime core (7), not on the little cores 0-3. The
 # heavy main thread is pinned to the prime core; every other thread is
@@ -88,6 +95,7 @@ on)
 	}
 
 	mkdir -p "$STATE"
+	bt_radio unblock
 
 	if [ ! -f "$STATE/cpu" ]; then
 		: > "$STATE/cpu"
@@ -198,6 +206,7 @@ off)
 		rm -f "$STATE/svc"
 	fi
 
+	bt_radio block
 	adjust_webhelper 0
 	echo "elish-game-mode: off"
 	;;

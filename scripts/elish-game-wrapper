@@ -7,6 +7,7 @@ MODE=/usr/local/sbin/elish-game-mode
 cpu_gov=schedutil
 gpu_gov=simple_ondemand
 use_gamescope=0
+from_steam=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -37,6 +38,13 @@ done
 game_pat=""
 for a in "$@"; do
 	case "$a" in
+	*SteamLaunch*|*AppId=*) from_steam=1 ;;
+	esac
+done
+[ -n "${SteamGameId:-}${SteamAppId:-}" ] && from_steam=1
+
+for a in "$@"; do
+	case "$a" in
 	*.exe|*.EXE) game_pat="${a##*/}" ;;
 	*/steamapps/common/*)
 		case "$a" in
@@ -50,6 +58,20 @@ done
 cleanup() {
 	sudo -n "$MODE" off >/dev/null 2>&1 || true
 }
+
+# Quit Steam (and its CEF/steamwebhelper children) after a Steam-launched
+# game exits, unless ELISH_KEEP_STEAM=1. Give Steam a moment to sync first.
+shutdown_steam() {
+	[ "$from_steam" = 1 ] || return 0
+	case "${ELISH_KEEP_STEAM:-0}" in
+	1|yes|true|YES|TRUE) return 0 ;;
+	esac
+	local steam_sh="$HOME/.local/share/Steam/steam.sh"
+	[ -x "$steam_sh" ] || return 0
+	pgrep -u "${USER:-$(id -un)}" -x steam >/dev/null 2>&1 || return 0
+	( sleep 5; "$steam_sh" -shutdown >/dev/null 2>&1 ) >/dev/null 2>&1 &
+}
+
 trap cleanup EXIT HUP INT TERM
 
 sudo -n "$MODE" on "$cpu_gov" "$gpu_gov" "$game_pat" >/dev/null 2>&1 || true
@@ -66,4 +88,5 @@ else
 fi
 rc=$?
 cleanup
+shutdown_steam
 exit "$rc"

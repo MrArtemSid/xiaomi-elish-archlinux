@@ -1,0 +1,11 @@
+[Unit]
+Description=Block Bluetooth radio while no game profile is active
+After=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/rfkill block bluetooth
+
+[Install]
+WantedBy=multi-user.target

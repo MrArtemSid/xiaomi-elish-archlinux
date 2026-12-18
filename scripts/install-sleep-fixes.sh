@@ -19,10 +19,14 @@ install -Dm755 "$HERE/scripts/sleep-wifi-rfkill.sh" \
 install -Dm755 "$HERE/scripts/slpi-off.sh" /usr/local/sbin/elish-slpi-off
 install -Dm644 "$HERE/config/elish-slpi-off.service" \
 	/etc/systemd/system/elish-slpi-off.service
+install -Dm644 "$HERE/config/elish-bt-idle.service" \
+	/etc/systemd/system/elish-bt-idle.service
 
 systemctl daemon-reload
 systemctl enable elish-slpi-off.service
 systemctl restart elish-slpi-off.service
+systemctl enable elish-bt-idle.service
+systemctl restart elish-bt-idle.service
 
 if [ -e /usr/lib/systemd/system/iio-sensor-proxy.service ] || \
    [ -e /lib/systemd/system/iio-sensor-proxy.service ] || \

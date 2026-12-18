@@ -14,6 +14,7 @@ pre)
 		[ "$(cat "$r/soft" 2>/dev/null)" = 1 ] && continue
 		basename "$r" >> "$state"
 		echo 1 > "$r/soft"
+		logger -t elish-wifi-rfkill "pre: blocked $(basename "$r")" 2>/dev/null || true
 	done
 	;;
 post)
@@ -21,7 +22,10 @@ post)
 	[ -f "$state" ] || exit 0
 	while read -r n; do
 		[ -n "$n" ] || continue
-		[ -w "/sys/class/rfkill/$n/soft" ] && echo 0 > "/sys/class/rfkill/$n/soft"
+		if [ -w "/sys/class/rfkill/$n/soft" ]; then
+			echo 0 > "/sys/class/rfkill/$n/soft"
+			logger -t elish-wifi-rfkill "post: restored $n" 2>/dev/null || true
+		fi
 	done < "$state"
 	rm -f "$state"
 	;;
